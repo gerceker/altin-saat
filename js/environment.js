@@ -1,13 +1,15 @@
-/* Gökyüzü (güneş, ay, yıldız, bulut), ortam yansımaları (PMREM), yarım küre ışığı ve aracı izleyen güneş/ay gölgesi. */
+/* Gökyüzü (güneş, ay, yıldız, bulut katmanları), ortam yansımaları (PMREM), yarım küre ışığı ve aracı izleyen güneş/ay gölgesi. */
 import * as THREE from 'three';
 import { renderer, scene, ATMO, uTime, HAZE } from './scene.js';
+import { createClouds, CLOUDS } from './clouds.js';
 
 export function createEnvironment() {
+  const clouds = createClouds();
   /* --- Gökyüzü --- */
   const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uEnv: { value: 0 }, uTime, uAtmo: { value: ATMO } },
+    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uEnv: { value: 0 }, uTime, uAtmo: { value: ATMO }, ...clouds.uniforms },
     vertexShader: `varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-    fragmentShader: /* glsl */`varying vec3 vD; uniform float uEnv, uTime; ${HAZE}
+    fragmentShader: /* glsl */`varying vec3 vD; uniform float uEnv, uTime; ${HAZE} ${CLOUDS}
       float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
         return mix(mix(h2(i), h2(i + vec2(1,0)), f.x), mix(h2(i + vec2(0,1)), h2(i + vec2(1,1)), f.x), f.y); }
@@ -15,20 +17,20 @@ export function createEnvironment() {
       vec3 h33(vec3 p){ p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
       void main(){
         vec3 d = normalize(vD); float h = max(d.y, 0.), s = max(dot(d, aSun), 0.), clear = 1.;
-        vec3 c = mix(hazeCol(d), aZen, 1. - exp(-h * 3.2));
+        vec3 c = skyCol(d);
         c += aHalo * (pow(s, 60.) * .35 + pow(s, 700.) * 2.0);
         if (aMoonK > .001) { float m = max(dot(d, aMoon), 0.); c += vec3(.55, .68, 1.) * aMoonK * (pow(m, 24.) * .010 + pow(m, 420.) * .06); }                       // ayın bulutsu halesi
         vec3 night = vec3(0.);
         if (aStars > .001 && uEnv < .5 && d.y > 0.) { vec3 q = d * 260., id = floor(q), r = h33(id + 400.); float l = length(fract(q) - .5 - (r - .5) * .5);
           if (r.x > .962) night = mix(vec3(1., .82, .66), vec3(.70, .82, 1.), r.y) * smoothstep(.17 + r.z * .12, .02, l) * (.08 + pow(r.z, 6.) * .75) * (.75 + .25 * sin(uTime * (1. + r.y * 3.) + r.z * 40.)) * aStars * smoothstep(.02, .30, d.y); }
-        if (d.y > .015) {                                                             // uzayan ince bulutlar; yağmurda kapalı örtü
-          vec2 p = d.xz / (d.y + .16); float n = fb(p * vec2(.75, 1.7) + vec2(uTime * .004, 3.)) * .75 + fb(p * 3.1) * .25;
-          float k = smoothstep(.50 - aCover * .42, .78 - aCover * .30, n) * smoothstep(.015, .16, d.y);
-          vec3 lit = mix(aCloudD, aCloudL, pow(s, 2.)); if (aCover > .001) { float b = fb(p * vec2(.42, .8) + vec2(uTime * .009, 9.)); lit = mix(lit, mix(aCloudD, aCloudL, smoothstep(.28, .72, b * .7 + n * .35)), aCover); }
-          k *= mix(.66, .92, aCover); c = mix(c, lit, k); clear -= k;
-        }
+        if (d.y > .004) {
+          float az = dot(normalize(d.xz), normalize(aSun.xz)) * .5 + .5, far = exp(-h * 8.5);                       // uzak bulut ufkun rengine karışır
+          { float k = cirrus(d) * aCirrus * (1. - aCover) * .46; c = mix(c, aCloudD * .6 + aMid * .55 + aCloudL * (.62 + .5 * pow(s, 6.)) + aUnder * .22, k); clear -= k * .7; }                             // yüksek tüy bulutları
+          vec4 q = cumulus(d); vec3 amb = mix(aCloudD * .74, aCloudD * 1.42 + aZen * .25, q.b), lit = aCloudL * q.g * (.82 + .45 * pow(s, 3.) + 1.5 * pow(s, 20.) * (1. - q.r));                  // güneşin önünde kenarlar parlar
+          vec3 cl = amb + lit + aUnder * pow(1. - q.b, 1.5) * (.38 + .62 * az * az) * (.55 + .45 * q.g); if (aCover > .001) { float n = smoothstep(.26, .74, storm(d)); cl *= mix(1., mix(.46, 1.42, n), aCover * (1. - far * .6)); }                                         // alçak güneş tabanı aydınlatır; fırtınada taban kararır
+          float k = q.r * mix(1., .97, aCover); k *= 1. - .45 * pow(s, 220.) * (1. - aCover); c = mix(c, mix(cl, hazeCol(d), far * .78), k * smoothstep(.004, .045, d.y)); clear -= k; }
         c += night * max(clear, 0.);
-        if (uEnv < .5) { c += aDisc * smoothstep(.99972, .99986, dot(d, aSun)) * smoothstep(-.012, .004, d.y);
+        if (uEnv < .5) { c += pow(clamp(clear, 0., 1.), 3.) * aDisc * smoothstep(.99972, .99986, dot(d, aSun)) * smoothstep(-.012, .004, d.y);
           float m = smoothstep(.99988, .99992, dot(d, aMoon)); if (m * aMoonK > 0.) c += vec3(.86, .92, 1.) * m * aMoonK * (.45 + .75 * fb(d.xy * 95. + 3.)) * 1.5; }
         if (uEnv > .5) c = mix(c, aGround, smoothstep(.0, -.05, d.y));   // yansımalarda yer
         gl_FragColor = vec4(c, 1.);
@@ -60,5 +62,5 @@ export function createEnvironment() {
     sun.color.setRGB(...o.lightColor); sun.intensity = o.lightI; hemi.color.setRGB(...o.cold); hemi.groundColor.setRGB(...o.gnd); hemi.intensity = 1.6 * o.hemi;
     scene.fog.density = o.fog; scene.environmentIntensity = o.env; renderer.toneMappingExposure = o.exp;
   }
-  return { sky, sun, placeSun, apply, refresh };
+  return { sky, sun, clouds, placeSun, apply, refresh };
 }

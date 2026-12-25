@@ -10,7 +10,8 @@ export const PHYS = {
   m: 1380, Iz: 2050, a: 1.25, b: 1.40, tw: 1.62, h: .46, R: .34, Iw: 1.4,  // kütle, yaw ataleti, aks konumları, iz, ağırlık merkezi, teker
   loadSens: .16, kPeak: .11,                                                               // lastik: yük duyarlılığı, en çok tuttuğu kayma oranı
   drag: .48, down: .95, roll: .013,
-  gears: [3.25, 2.15, 1.58, 1.22, .98, .81], rev: 3.1, final: 3.55, idle: 950, redline: 7600, maxRpm: 7900,
+  gears: [3.25, 2.15, 1.58, 1.22, .98, .81], rev: 3.1, final: 3.55, idle: 950, redline: 7600, maxRpm: 7900, dial: 8000, warn: 7100,
+  upClimb: 7350, downGas: [5600, 5900], downLift: [4100, 5300], shift: [.14, .10],         // otomatik vites: yokuşta büyütme devri, gazda ve gaz kesikken küçültme devirleri (düz, yokuş), geçiş süreleri
   torque: curve([[0, 260], [1500, 400], [3000, 510], [4800, 570], [6300, 540], [7600, 450], [8200, 300]]),   // Nm
 };
 
@@ -27,21 +28,23 @@ export const MODES = {
     muF: 1.28, muR: 1.02, aPeak: .150, C: 1.28, front: 0, diffPreload: 350, diffLock: .9, power: 1.05, throttleRate: 7, shiftUp: 7300,
     tcs: .15, tcsStraight: true, esp: 500, counter: 1.15, steerLock: .80, beta: [.50, .95], susp: 11, damp: .45, pitch: 1.1, roll: 1.15 },
 };
+/** Yerleşik ilk araç. Diğerleri cars.js'te, aynı alanlarla. corners: çarpışma köşeleri; box: yayanın ve yağmurun çevresinden dolaştığı kutu (yarı en, ön, arka); door: kapı önü (yana, öne). */
+export const F40 = { id: 'f40', phys: PHYS, modes: MODES, corners: [.93, 2.12, 2.27], box: [1.0, 2.2, 2.3], door: [1.75, .10] };
 /** Sadeleştirilmiş Pacejka: tepe x=1'de 1.0; sonrasında C'ye bağlı olarak azalır. */
 const tyreCurve = (x, C, tanPeak) => sin(C * Math.atan(tanPeak * x));
 
 export class Car {
   constructor() {
     // Teker sırası: ön-sol, ön-sağ, arka-sol, arka-sağ (x = sağa, f = öne)
-    const t = PHYS.tw / 2;
-    this.wheels = [[-t, PHYS.a], [t, PHYS.a], [-t, -PHYS.b], [t, -PHYS.b]].map(([x, f]) =>
-      ({ x, f, front: f > 0, water: 0, w: 0, spin: 0, slide: 0, rho: 0, kappa: 0, px: 0, pz: 0, py: 0, surf: 0, q: {} }));
-    this.corners = [[-.93, 2.12], [.93, 2.12], [-.93, -2.27], [.93, -2.27]];
+    this.wheels = [1, 1, 0, 0].map(front =>
+      ({ x: 0, f: 0, front: front > 0, water: 0, w: 0, spin: 0, slide: 0, rho: 0, kappa: 0, px: 0, pz: 0, py: 0, surf: 0, q: {} }));
     this.q = {}; this.cq = {}; this.hint = -1; this.torque = [0, 0, 0, 0];
-    this.rideHeight = 0; this.setMode('sport');
+    this.rideHeight = 0; this.setCar(F40);
     this.reset(START_S - 40);
   }
-  setMode(id) { this.mode = MODES[id]; this.tanPeak = Math.tan(PI / 2 / this.mode.C); }
+  /** Aracı değiştirir: gövde, akslar, güç ve modlar. Konum ve hız korunur. */
+  setCar(spec) { const P = this.P = spec.phys, t = P.tw / 2, [w, f, r] = spec.corners; this.spec = spec; this.wheels.forEach((o, i) => { o.x = i & 1 ? t : -t; o.f = o.front ? P.a : -P.b; }); this.corners = [[-w, f], [w, f], [-w, -r], [w, -r]]; if (this.gear > P.gears.length) this.gear = P.gears.length; this.setMode(this.mode?.id || 'sport'); }
+  setMode(id) { this.mode = this.spec.modes[id]; this.tanPeak = Math.tan(PI / 2 / this.mode.C); }
   /** Süspansiyon yüksekliği (m, 0 = standart). Alçalınca ağırlık merkezi iner, yük transferi ve yatma azalır, yere basma kuvveti artar. */
   setRideHeight(m) { this.rideHeight = clamp(m, -.04, .05); }
 
@@ -51,7 +54,7 @@ export class Car {
     this.x = road.px[i]; this.z = road.pz[i]; this.yaw = road.yaw[i] + (dir < 0 ? PI : 0); this.y = road.py[i];
     this.vx = this.vz = this.yawRate = this.vf = this.vr = this.speed = 0;
     this.steerIn = this.steer = this.thr = this.brk = this.hbTime = 0;
-    this.gear = 1; this.rpm = PHYS.idle; this.shiftT = 0; this.diffT = 0; this.braking = false; this.handbrake = false;
+    this.gear = 1; this.rpm = this.P.idle; this.shiftT = 0; this.diffT = 0; this.braking = false; this.handbrake = false;
     this.af = this.ar = 0;                                    // anlık ivme (öne / sağa)
     this.sf = this.sfV = this.sr = this.srV = 0;              // süspansiyonun gecikmeli takip ettiği ivme
     this.gp = this.gr = 0; this.hit = 0; this.rough = 0; this.contact = false;
@@ -67,18 +70,18 @@ export class Car {
   /** Vites mantığı: devir eşiklerine göre otomatik; dururken S geri vitese, W ileri vitese alır.
       Gazla tırmanırken vites geç büyür, erken küçülür; gaz kesikken yokuş aşağı düşük vites tutulur ve motor freni hissedilir. */
   gearbox(dt, inp, wheelW) {
-    const P = PHYS;
+    const P = this.P;
     if (this.gear > 0 && inp.down > .1 && inp.up < .1 && this.vf < .6) this.gear = -1;
     else if (this.gear < 0 && inp.up > .1 && this.vf > -.6) this.gear = 1;
     this.shiftT = max(0, this.shiftT - dt);
     const M = this.mode, grade = sin(this.gp), climb = smooth(.025, .10, grade) * smooth(.3, .8, this.thr), hold = smooth(-.02, -.08, grade) * smooth(.3, .05, this.thr);
-    const upAt = lerp(M.shiftUp, max(M.shiftUp, 7350), climb), downAt = this.thr > .5 ? lerp(5600, 5900, climb) : lerp(4100, 5300, hold);
+    const upAt = lerp(M.shiftUp, max(M.shiftUp, P.upClimb), climb), downAt = this.thr > .5 ? lerp(...P.downGas, climb) : lerp(...P.downLift, hold);
     const toRpm = r => abs(wheelW) * r * P.final * 60 / (2 * PI);
     if (this.gear > 0 && !this.shiftT) {
       const g = this.gear, rpm = toRpm(P.gears[g - 1]), road = abs(this.vf) / P.R * P.gears[g - 1] * P.final * 60 / (2 * PI);
       // Yukarı vites yol hızına da bakar: yalnızca patinajla vites büyümesin
-      if (rpm > upAt && road > upAt * lerp(.72, .86, climb) && g < 6) { this.gear++; this.shiftT = .14; }
-      else if (g > 1 && toRpm(P.gears[g - 2]) < downAt) { this.gear--; this.shiftT = .1; }
+      if (rpm > upAt && road > upAt * lerp(.72, .86, climb) && g < P.gears.length) { this.gear++; this.shiftT = P.shift[0]; }
+      else if (g > 1 && toRpm(P.gears[g - 2]) < downAt) { this.gear--; this.shiftT = P.shift[1]; }
     }
     const ratio = this.gear > 0 ? P.gears[this.gear - 1] : P.rev, coupled = toRpm(ratio);
     const launch = P.idle + this.thr * 2500;                  // kalkışta kavrama kaydırma devri
@@ -93,7 +96,7 @@ export class Car {
   }
 
   step(dt, inp) {
-    const P = PHYS, M = this.mode, sn = sin(this.yaw), cs = cos(this.yaw), L = P.a + P.b, h = P.h + this.rideHeight;
+    const P = this.P, M = this.mode, sn = sin(this.yaw), cs = cos(this.yaw), L = P.a + P.b, h = P.h + this.rideHeight;
     let vf = -sn * this.vx - cs * this.vz, vr = cs * this.vx - sn * this.vz;    // gövde eksenlerinde hız
     const v = hypot(vf, vr); this.vf = vf; this.vr = vr; this.speed = v;
 
@@ -103,7 +106,7 @@ export class Car {
     this.brk = approach(this.brk, stop, dt * 8);
     this.handbrake = inp.hb > 0;
     this.hbTime = this.handbrake ? 1.1 : max(0, this.hbTime - dt);              // bırakınca ESP yavaşça geri gelir
-    this.braking = stop > .05 || !fwd && inp.down > .05 || this.handbrake;
+    this.braking = stop > .05 || !fwd && inp.down > .05 || this.handbrake && !inp.park;             // park freni stop lambasını yakmaz
     const rate = abs(inp.steer) > .01 && inp.steer * this.steerIn >= 0 ? lerp(4.2, 2.6, smooth(5, 50, v)) : 6;
     this.steerIn = approach(this.steerIn, inp.steer, dt * rate);
     // En fazla direksiyon açısı, ön lastiğin tepe kayma açısına göre hızla daralır
@@ -121,7 +124,8 @@ export class Car {
     const W = this.wheels, rearW = (W[2].w + W[3].w) / 2, drive = this.gearbox(dt, inp, M.front * (W[0].w + W[1].w) / 2 + (1 - M.front) * rearW);
     const spin = max(abs(W[2].kappa), abs(W[3].kappa));
     const tcs = M.tcsStraight && abs(beta) > .12 || this.hbTime > 0 || this.thr < .05 ? 1 : clamp(1 - (spin - M.tcs) * 4, .3, 1);    // çekiş kontrolü
-    const frontT = drive * M.front * tcs, rearT = this.handbrake ? 0 : drive * (1 - M.front) * tcs;
+    const grab = M.tcsFront ? clamp(1 - (max(abs(W[0].kappa), abs(W[1].kappa)) - M.tcsFront) * 9, .06, 1) : 1;                                  // elektrikli ön aks kendi patinajını keser
+    const frontT = drive * M.front * tcs * grab, rearT = this.handbrake ? 0 : drive * (1 - M.front) * tcs;
     // Sınırlı kaymalı diferansiyel: hızlı dönen arka tekerden yavaşa tork aktarır; açık diferansiyelde sınır sıfırdır
     const lockMax = this.handbrake ? 0 : M.diffPreload + M.diffLock * abs(rearT);
     this.diffT = clamp((W[3].w - W[2].w) * 110, -lockMax, lockMax);
@@ -180,7 +184,7 @@ export class Car {
     this.af = Ff / P.m; this.ar = Fr / P.m;
     this.vx += (-sn * this.af + cs * this.ar) * dt; this.vz += (-cs * this.af - sn * this.ar) * dt;
     this.yawRate += Mz / P.Iz * dt;
-    if (v < .25 && this.thr < .02 && (abs(slopeF) < P.m * .3 || this.brk > .3 || this.handbrake)) { const k = exp(-12 * dt); this.vx *= k; this.vz *= k; this.yawRate *= k; }   // düzlükte ya da frende park halinde titremesin; yokuşta fren yoksa araç kayar
+    if (v < .25 && this.thr < .02 && (abs(slopeF) < P.m * .3 || this.brk > .3 || this.handbrake)) { const k = inp.park ? 0 : exp(-12 * dt); this.vx *= k; this.vz *= k; this.yawRate *= k; }   // düzlükte ya da frende park halinde titremesin; yokuşta fren yoksa araç kayar
     this.x += this.vx * dt; this.z += this.vz * dt; this.yaw += this.yawRate * dt;
     this.collide(dt);
 
@@ -201,17 +205,17 @@ export class Car {
 
   /** Yüzeye oturt: aks ve yan yüksekliklerinden zemin normalini bul; yunuslama ve yatma doğrudan bu normalden gelir. */
   ground() {
-    const sn = sin(this.yaw), cs = cos(this.yaw), q = this.cq;
+    const sn = sin(this.yaw), cs = cos(this.yaw), q = this.cq, { a: A, b: B } = this.P;
     const hAt = (x, f) => net.query(this.x + cs * x - sn * f, this.z - sn * x - cs * f, this.hint, q).y;
-    const f = hAt(0, PHYS.a), r = hAt(0, -PHYS.b), a = hAt(-.8, 0), b = hAt(.8, 0);
-    this.y = lerp(r, f, PHYS.b / (PHYS.a + PHYS.b)); 
-    const nx = -(b - a) / 1.6, nz = (f - r) / (PHYS.a + PHYS.b), l = 1 / sqrt(nx * nx + nz * nz + 1), n = this.n; this.up = l;                                       // gövde eksenlerinde (sağ × ileri), sonra dünyaya
+    const f = hAt(0, A), r = hAt(0, -B), a = hAt(-.8, 0), b = hAt(.8, 0);
+    this.y = lerp(r, f, B / (A + B)); 
+    const nx = -(b - a) / 1.6, nz = (f - r) / (A + B), l = 1 / sqrt(nx * nx + nz * nz + 1), n = this.n; this.up = l;                                       // gövde eksenlerinde (sağ × ileri), sonra dünyaya
     n.x = (cs * nx + sn * nz) * l; n.y = l; n.z = (cs * nz - sn * nx) * l; this.gp = Math.atan(nz); this.gr = -Math.asin(nx * l);
   }
 
   /** Bariyer: köşe başına itme (impuls). Az sekme ve düşük sürtünme sayesinde araç duvar boyunca kayar, takılmaz. */
   collide(dt) {
-    const P = PHYS, q = this.cq; this.contact = false;
+    const P = this.P, q = this.cq; this.contact = false;
     for (const [cx, cf] of this.corners) {
       const sn = sin(this.yaw), cs = cos(this.yaw), rx = cs * cx - sn * cf, rz = -sn * cx - cs * cf;
       net.query(this.x + rx, this.z + rz, this.hint, q);

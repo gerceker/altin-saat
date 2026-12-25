@@ -1,5 +1,5 @@
 /* Klavye. e.code kullanılır; tuşlar klavye düzeninden (Q/F) bağımsız olarak aynı yerdedir. */
-const GAME_KEYS = /^(Arrow\w+|Space|Tab|Key[WASDRCLMNPGVHT]|Equal|Minus|Numpad\w+|Digit[123])$/;
+const GAME_KEYS = /^(Arrow\w+|Space|Tab|Shift\w+|Key[WASDRCLMNPGVHTFE]|Equal|Minus|Numpad\w+|Digit[123])$/;
 
 /** @param onPress (code) => void — tek basışlık komutlar; @param isDriving sürüş sırasında mı */
 export function createInput(onPress, isDriving) {
@@ -13,6 +13,8 @@ export function createInput(onPress, isDriving) {
   addEventListener('blur', () => keys.clear());                 // pencere odağı kaybedince basılı kalmasın
   return {
     clear: () => keys.clear(),
+    /** Yaya: ileri, sağa, koşma, zıplama. */
+    walk: () => ({ f: held('KeyW', 'ArrowUp') - held('KeyS', 'ArrowDown'), r: held('KeyD', 'ArrowRight') - held('KeyA', 'ArrowLeft'), run: held('ShiftLeft', 'ShiftRight'), jump: held('Space') }),
     read: () => ({ up: held('KeyW', 'ArrowUp'), down: held('KeyS', 'ArrowDown'), steer: held('KeyA', 'ArrowLeft') - held('KeyD', 'ArrowRight'), hb: held('Space') }),
   };
 }

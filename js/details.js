@@ -9,6 +9,7 @@ import { scene, reactive } from './scene.js';
 import { makeCanvas, asTexture, grain, weather } from './textures.js';
 import { visibleGround, gridAt, streamDist } from './terrain.js';
 import { scatter, distantMesh } from './scenery.js';
+import { solid } from './solids.js';
 import { DETAIL_LAYER } from './reflections.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -123,7 +124,7 @@ export function buildDetails(kit) {
       if (r() < .4) { const t = r() * 6.3, z = .35 + r() * .4; base.bush.push({ x: p.x + cos(t) * .8, y: p.y - .08, z: p.z + sin(t) * .8, r: r() * 6.3, s: [z, z * .9, z], c: kit.tint(.4) }); }
       const tops = X.map(x => [p.x + cos(a) * x, p.y + 8.28, p.z - sin(a) * x]);
       if (prev && hypot(p.x - prev[1][0], p.z - prev[1][2]) < 62) tops.forEach((t, k) => { const f = prev[k]; for (let n = 0; n < 10; n++) for (const u of [n / 10, (n + 1) / 10]) wires.push(lerp(f[0], t[0], u), lerp(f[1], t[1], u) - 3.2 * u * (1 - u), lerp(f[2], t[2], u)); }); prev = tops; }
-    scatter(geo, wood, items); scatter(iron, steel, items, { layer: DETAIL_LAYER, far: 200 }); scatter(cups, clay, items, { layer: DETAIL_LAYER, cast: false, far: 260 }); scatter(can, steel, trafo); scatter(kit.rock, kit.rockMat, base.rock, { layer: DETAIL_LAYER, cell: 200, far: 80 }); scatter(kit.tuft, kit.grassMat, base.tuft, { cast: false, layer: DETAIL_LAYER, cell: 200, far: 130 }); scatter(kit.bush, kit.bushMat, base.bush, { layer: DETAIL_LAYER, far: 250 }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x1b1c1e, transparent: true, opacity: .62 })); reactive.unlit.push([l.material, l.material.color.clone()]); l.layers.set(DETAIL_LAYER); scene.add(l); }
+    for (const p of items) solid(p.x, p.z, .16); scatter(geo, wood, items); scatter(iron, steel, items, { layer: DETAIL_LAYER, far: 200 }); scatter(cups, clay, items, { layer: DETAIL_LAYER, cast: false, far: 260 }); scatter(can, steel, trafo); scatter(kit.rock, kit.rockMat, base.rock, { layer: DETAIL_LAYER, cell: 200, far: 80 }); scatter(kit.tuft, kit.grassMat, base.tuft, { cast: false, layer: DETAIL_LAYER, cell: 200, far: 130 }); scatter(kit.bush, kit.bushMat, base.bush, { layer: DETAIL_LAYER, far: 250 }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wires, 3)); const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x1b1c1e, transparent: true, opacity: .62 })); reactive.unlit.push([l.material, l.material.color.clone()]); l.layers.set(DETAIL_LAYER); scene.add(l); }
   return busy;
 }
 /** Asfalt kenarının hafif düzensizliği (m). */

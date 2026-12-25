@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Altın Saat: Sahil Geçidi</title>
-<meta name="claude:search" content="Tarayıcıda çalışan 3D araba sürüş oyunu. Öğleden sonra ışığında sahil ve dağ yolundan geçen kapalı bir parkurda ve üç tali yolda Ferrari F40 sürülür; dere, köprüler, seyir tepeleri, ormanlar ve tam ekran harita vardır; istenirse kendi GLB araç modelin yüklenir. Yağmurlu hava ve ıslak yol, 24 saatlik gün döngüsü, sokak lambaları, Comfort, Sport ve Drift sürüş modları, beş kaplama, süspansiyon yüksekliği, sentetik motor sesi, radar, tur ve sektör süreleri vardır. Forza benzeri yarış, driving game, racing simulator, Three.js.">
+<meta name="claude:search" content="Tarayıcıda çalışan 3D araba sürüş oyunu. Öğleden sonra ışığında sahil ve dağ yolundan geçen kapalı bir parkurda ve üç tali yolda Ferrari F40 ya da Ferrari SF90 Stradale sürülür; dere, köprüler, seyir tepeleri, ormanlar ve tam ekran harita vardır; arabadan inip birinci şahıs yürüyerek gezilir; istenirse kendi GLB araç modelin yüklenir. Yağmurlu hava ve ıslak yol, 24 saatlik gün döngüsü, sokak lambaları, Comfort, Sport ve Drift sürüş modları, altı kaplama, süspansiyon yüksekliği, sentetik motor sesi, radar, tur ve sektör süreleri vardır. Forza benzeri yarış, driving game, racing simulator, Three.js.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
@@ -36,7 +36,7 @@
     <div id="sState"></div>
   </div>
   <canvas id="map" width="400" height="400"></canvas>
-  <div id="where"><span id="place"></span><b id="goal"></b></div>
+  <div id="where"><span id="place"></span><b id="goal"></b><span id="mkey">Harita [M]</span></div>
   <div id="dial">
     <svg viewBox="0 0 232 214" aria-hidden="true">
       <g fill="none" stroke-width="7">
@@ -50,6 +50,7 @@
       <text id="rpm" x="116" y="184" font-size="14" fill-opacity=".8">0 d/dk</text>
     </svg>
   </div>
+  <div id="prompt"></div>
   <div id="msg" role="status"></div>
 </div>
 
@@ -78,6 +79,7 @@
       <div><dt>WASD / Oklar</dt><dd>Sürüş</dd></div>
       <div><dt>Space</dt><dd>El freni</dd></div>
       <div><dt>R</dt><dd>Yola dön</dd></div>
+      <div><dt>F</dt><dd>Arabadan in, bin</dd></div>
       <div><dt>C</dt><dd>Kamera</dd></div>
       <div><dt>G</dt><dd>Garaj, duraklat</dd></div>
       <div><dt>1 2 3</dt><dd>Sürüş modu</dd></div>
@@ -88,12 +90,14 @@
       <div><dt>T</dt><dd>Saat</dd></div>
       <div><dt>M</dt><dd>Harita</dd></div>
       <div><dt>V</dt><dd>Ses</dd></div>
+      <div><dt>Yaya</dt><dd>WASD yürü, Shift koş, Space zıpla, fareyle bak</dd></div>
     </dl>
   </div>
   <div id="panel" hidden>
+    <section><h2>Araç</h2><div id="cars" role="radiogroup" aria-label="Araç"></div><p id="carNote"></p></section>
     <section><h2>Sürüş modu</h2><div id="modes" role="radiogroup" aria-label="Sürüş modu"></div><p id="modeNote"></p></section>
     <section><h2>Kaplama <span id="paintName"></span></h2><div id="paints" role="radiogroup" aria-label="Kaplama"></div></section>
-    <section><h2>Araç modeli <span id="glbName">Ferrari F40</span></h2><div class="row"><button id="glbPick" type="button">GLB Yükle</button><button id="glbFlip" type="button" hidden>Yönü çevir</button><button id="glbStock" type="button" hidden>F40'a dön</button></div><input id="glb" type="file" accept=".glb,model/gltf-binary" hidden><p id="glbNote" role="status"></p></section>
+    <section><h2>Kendi modelin <span id="glbName"></span></h2><div class="row"><button id="glbPick" type="button">GLB Yükle</button><button id="glbFlip" type="button" hidden>Yönü çevir</button><button id="glbStock" type="button" hidden>Yerleşik araca dön</button></div><input id="glb" type="file" accept=".glb,model/gltf-binary" hidden><p id="glbNote" role="status"></p></section>
     <section><h2><label for="ride">Süspansiyon yüksekliği</label> <span id="rideVal"></span></h2><input id="ride" type="range" min="-40" max="50" step="5" value="0"><div class="ends"><span>Alçak</span><span>Yüksek</span></div></section>
     <section><label class="check">Ses <input id="sound" type="checkbox" checked></label></section>
     <section><h2>En iyi tur, <span id="recMode" style="margin-right:auto"></span> <b id="recLap"></b></h2><p id="recSec"></p></section>

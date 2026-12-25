@@ -10,6 +10,17 @@ let mouth = river.N - 1; while (river.pz[mouth] > coastZ(river.px[mouth]) + 4) m
 const ROAD_COLOR = ['#fff6dd', '#ffd9a0', '#ffd9a0', '#ffd9a0'];
 export const kmText = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
 
+let who_ = { short: 'Araba', icon: { w: .46, wing: true } };
+/** Haritadaki ve radardaki araç işaretini seçilen araca uydurur. */
+export const setCarIcon = spec => { who_ = spec; };
+/** Kuşbakışı araba: burnu yukarı. Harita ve radar aynı işareti kullanır. F40 köşeli ve kanatlı, SF90 sivri burunlu, koyu tavanlı ve kanatsızdır. */
+export function carIcon(g, h, rim = false) { const w = h * who_.icon.w; g.fillStyle = '#ff5b45'; g.beginPath();
+  if (!who_.icon.wing) { const a = w / 2, b = h / 2; g.moveTo(0, -b); g.bezierCurveTo(a * .75, -b, a * 1.02, -b * .72, a * .98, -b * .40); g.bezierCurveTo(a * .82, -b * .05, a * .86, b * .10, a, b * .42); g.quadraticCurveTo(a, b, a * .72, b); g.lineTo(-a * .72, b); g.quadraticCurveTo(-a, b, -a, b * .42); g.bezierCurveTo(-a * .86, b * .10, -a * .82, -b * .05, -a * .98, -b * .40); g.bezierCurveTo(-a * 1.02, -b * .72, -a * .75, -b, 0, -b); if (rim) g.stroke(); g.fill();
+    g.fillStyle = 'rgba(20,24,34,.92)'; g.beginPath(); g.moveTo(0, -b * .44); g.quadraticCurveTo(a * .62, -b * .40, a * .66, -b * .08); g.lineTo(a * .58, b * .24); g.lineTo(a * .20, b * .30); g.lineTo(a * .15, b * .72); g.lineTo(-a * .15, b * .72); g.lineTo(-a * .20, b * .30); g.lineTo(-a * .58, b * .24); g.lineTo(-a * .66, -b * .08); g.quadraticCurveTo(-a * .62, -b * .40, 0, -b * .44); g.fill(); return; }
+  g.roundRect(-w / 2, -h / 2, w, h, w * .34); if (rim) g.stroke(); g.fill(); g.fillStyle = 'rgba(20,24,34,.9)'; g.beginPath(); g.moveTo(-w * .36, -h * .10); g.lineTo(w * .36, -h * .10); g.lineTo(w * .28, h * .02); g.lineTo(-w * .28, h * .02); g.closePath(); g.fill(); g.fillRect(-w * .28, h * .20, w * .56, h * .09); }
+/** Yaya: mavi nokta ve baktığı yönü gösteren koni (yukarı). */
+export function walkerIcon(g, r) { g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r * 3.1, -PI / 2 - .5, -PI / 2 + .5); g.closePath(); g.fillStyle = 'rgba(120,190,255,.55)'; g.fill(); g.beginPath(); g.arc(0, 0, r, 0, 7); g.fillStyle = '#2b7de0'; g.strokeStyle = '#fff'; g.lineWidth = r * .36; g.fill(); g.stroke(); }
+
 /** Arazi resmi: ızgara başına 3 piksel; renk bitki örtüsünden, ışık kuzeybatıdan. */
 function paintLand() {
   const K = 3, S = T_N * K, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'), im = g.createImageData(S, S), d = im.data;
@@ -31,10 +42,10 @@ function contours(step, skip = 0) {
 }
 export const pathOf = T => { const p = new Path2D(); for (let i = 0; i < T.N; i += 2) p.lineTo(T.px[i], T.pz[i]); if (T.closed) p.closePath(); else p.lineTo(T.px[T.N - 1], T.pz[T.N - 1]); return p; };
 
-/** @param on { teleport(road, s), target(point|null), close() } */
+/** @param on { teleport(road, s), target(point|null), close(), walker() } — walker: yaya modunda yaya, yoksa null */
 export function createMap(car, on) {
   const root = $('atlas'), cv = $('atlasView'), g = cv.getContext('2d'), pop = $('atlasPick'), paths = roads.map(pathOf); let base = null, thin, bold, picked = null, target = null, raf = 0, W = 1, H = 1, R = 1;
-  const view = { x: 40, z: -230, k: .4 }, goal = { ...view }, bounds = { x0: -1250, x1: 1300, z0: -1250, z1: 760 };
+  const who = () => on.walker() || car, view = { x: 40, z: -230, k: .4 }, goal = { ...view }, bounds = { x0: -1250, x1: 1300, z0: -1250, z1: 760 };
   const fit = () => min(W / 2350, (H - bar()) / 1720), home = () => { goal.k = fit(); goal.x = 40; goal.z = -230 + bar() / 2 / goal.k; }, toX = x => (x - view.x) * view.k + W / 2, toY = z => (z - view.z) * view.k + H / 2, bar = () => { const e = $('atlasBar').getBoundingClientRect(); return e.height; };
   const limit = () => { goal.k = clamp(goal.k, fit() * .8, 5); goal.x = clamp(goal.x, bounds.x0, bounds.x1); goal.z = clamp(goal.z, bounds.z0, bounds.z1); };
   const zoom = (f, px = W / 2, py = H / 2) => { const k = goal.k, x = goal.x + (px - W / 2) / k, z = goal.z + (py - H / 2) / k; goal.k = k * f; limit(); goal.x = x - (px - W / 2) / goal.k; goal.z = z - (py - H / 2) / goal.k; limit(); };
@@ -54,7 +65,7 @@ export function createMap(car, on) {
     const w = T => max(T.hw * 2, (T.id ? 4.2 : 5.6) / k); for (const T of roads.slice().reverse()) { g.lineWidth = w(T) + 3.4 / k; g.strokeStyle = '#3b3227'; g.stroke(paths[T.id]); } for (const T of roads.slice().reverse()) { g.lineWidth = w(T); g.strokeStyle = ROAD_COLOR[T.id]; g.stroke(paths[T.id]); }
     for (const c of crossings) { const T = c.road, a = c.i0, b = c.i1, h = w(T) / 2 + 3.2 / k; g.lineCap = 'butt'; if (c.type === 1) { g.strokeStyle = '#20242c'; g.lineWidth = 2.2 / k; for (const sd of [-1, 1]) { g.beginPath(); for (let i = a; i <= b; i += 2) g.lineTo(T.px[i] - T.tz[i] * sd * h, T.pz[i] + T.tx[i] * sd * h); g.stroke(); } } else { g.strokeStyle = '#4f9cc4'; g.lineWidth = w(T); g.setLineDash([3 / k, 3 / k]); g.beginPath(); for (let i = a; i <= b; i++) g.lineTo(T.px[i], T.pz[i]); g.stroke(); g.setLineDash([]); } }
     { const i = track.idx(START_S), h = w(track) / 2 + 3 / k; g.strokeStyle = '#d2452f'; g.lineWidth = 4 / k; g.lineCap = 'butt'; g.beginPath(); g.moveTo(track.px[i] - track.tz[i] * h, track.pz[i] + track.tx[i] * h); g.lineTo(track.px[i] + track.tz[i] * h, track.pz[i] - track.tx[i] * h); g.stroke(); }
-    if (target) { g.strokeStyle = 'rgba(232,74,48,.9)'; g.lineWidth = 2 / k; g.setLineDash([7 / k, 7 / k]); g.beginPath(); g.moveTo(car.x, car.z); g.lineTo(target.x, target.z); g.stroke(); g.setLineDash([]); }
+    if (target) { g.strokeStyle = 'rgba(232,74,48,.9)'; g.lineWidth = 2 / k; g.setLineDash([7 / k, 7 / k]); g.beginPath(); g.moveTo(who().x, who().z); g.lineTo(target.x, target.z); g.stroke(); g.setLineDash([]); }
     g.restore();
 
     /* Yazılar ekran ölçüsünde */
@@ -64,10 +75,14 @@ export function createMap(car, on) {
     if (k > .9) for (const j of junctions) { const y = toY(track.pz[j.i]), x = toX(track.px[j.i]); g.beginPath(); g.arc(x, y, 5, 0, 7); g.fillStyle = '#fff'; g.strokeStyle = '#20242c'; g.lineWidth = 2; g.fill(); g.stroke(); }
     { const i = track.idx(START_S); label('Başlangıç', toX(track.px[i]), toY(track.pz[i]) + 17 * small, 12.5 * small, { align: 'center' }); if (k > .55) checkpoints.forEach((s, n) => { if (!n) return; const i = track.idx(s), x = toX(track.px[i]), y = toY(track.pz[i]); g.beginPath(); g.arc(x, y, 8 * small, 0, 7); g.fillStyle = '#20242c'; g.fill(); g.font = `700 ${11 * small}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(n, x, y + .5); }); }
     for (const v of viewpoints) { const x = toX(v.x), y = toY(v.z), r = 10.5 * small; g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = '#7a4a2a'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.fill(); g.stroke(); g.beginPath(); g.moveTo(x - r * .6, y + r * .42); g.lineTo(x - r * .12, y - r * .5); g.lineTo(x + r * .16, y - r * .02); g.lineTo(x + r * .32, y - r * .28); g.lineTo(x + r * .64, y + r * .42); g.closePath(); g.fillStyle = '#fff'; g.fill(); const left = v.road.id === 2 || v.road.id === 1; label(k > .7 ? `${v.name}, ${Math.round(v.y)} m` : v.name, x + (left ? -1 : 1) * r * 1.5, y, 12.5 * small, { weight: 500, align: left ? 'right' : 'left' }); }
-    if (target) { pin(toX(target.x), toY(target.z), 13, '#e84a30', '#fff'); label(kmText(hypot(target.x - car.x, target.z - car.z)), toX(target.x) + 16, toY(target.z) - 19, 14); }
+    if (target) { pin(toX(target.x), toY(target.z), 13, '#e84a30', '#fff'); label(kmText(hypot(target.x - who().x, target.z - who().z)), toX(target.x) + 16, toY(target.z) - 19, 14); }
     if (picked) { const t = .5 + .5 * Math.sin(now / 180), x = toX(picked.x), y = toY(picked.z); g.beginPath(); g.arc(x, y, 8 + t * 3, 0, 7); g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke(); g.beginPath(); g.arc(x, y, 4, 0, 7); g.fillStyle = '#2b6fd6'; g.fill(); pop.style.transform = `translate(${clamp(x + 18, 8, W - pop.offsetWidth - 8)}px, ${clamp(y - pop.offsetHeight / 2, 8, H - pop.offsetHeight - bar() - 8)}px)`; }
-    /* Araç */
-    { const x = toX(car.x), y = toY(car.z), p = (now / 1600) % 1; g.beginPath(); g.arc(x, y, 12 + p * 18, 0, 7); g.strokeStyle = `rgba(255,91,69,${(1 - p) * .8})`; g.lineWidth = 2.5; g.stroke(); g.save(); g.translate(x, y); g.rotate(-car.yaw); g.beginPath(); g.moveTo(0, -17); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.fillStyle = '#ff5b45'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.lineJoin = 'round'; g.stroke(); g.fill(); g.restore(); }
+    /* Yaya modu: araba yerini gösteren bir iğnenin içinde, yaya kendi yerinde ayrı işaretle; yan yanayken de ikisi seçilir */
+    const me = on.walker(); if (me) { const cx = toX(car.x), cy = toY(car.z), x = toX(me.x), y = toY(me.z), p = (now / 1600) % 1, d = hypot(me.x - car.x, me.z - car.z);
+      if (d * k > 40) { g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2; g.setLineDash([2, 7]); g.beginPath(); g.moveTo(x, y); g.lineTo(cx, cy); g.stroke(); g.setLineDash([]); }
+      pin(cx, cy, 19, '#20242c', '#20242c'); g.save(); g.translate(cx, cy - 27.5); carIcon(g, 21); g.restore(); label(d < 12 ? who_.short : `${who_.short}, ${kmText(d)}`, cx + 20, cy - 29, 14);
+      g.beginPath(); g.arc(x, y, 10 + p * 18, 0, 7); g.strokeStyle = `rgba(120,190,255,${(1 - p) * .9})`; g.lineWidth = 2.5; g.stroke(); g.save(); g.translate(x, y); g.rotate(-me.yaw); walkerIcon(g, 8); g.restore(); label('Sen', x + 15, y + 1, 14); }
+    else { const x = toX(car.x), y = toY(car.z), p = (now / 1600) % 1; g.beginPath(); g.arc(x, y, 12 + p * 18, 0, 7); g.strokeStyle = `rgba(255,91,69,${(1 - p) * .8})`; g.lineWidth = 2.5; g.stroke(); g.save(); g.translate(x, y); g.rotate(-car.yaw); g.strokeStyle = '#fff'; g.lineWidth = 5; g.lineJoin = 'round'; carIcon(g, 34, true); g.beginPath(); g.moveTo(0, -32); g.lineTo(7, -23); g.lineTo(-7, -23); g.closePath(); g.fillStyle = '#ff5b45'; g.lineWidth = 3; g.stroke(); g.fill(); g.restore(); }
     /* Ölçek ve kuzey (−z) */
     { const m = [50, 100, 200, 500, 1000].find(m => m * k > 70) || 1000, x = W - 26 - m * k, y = H - bar() - 22; g.strokeStyle = '#fff'; g.lineWidth = 3; g.lineCap = 'butt'; g.beginPath(); g.moveTo(x, y - 7); g.lineTo(x, y); g.lineTo(x + m * k, y); g.lineTo(x + m * k, y - 7); g.stroke(); label(kmText(m), x + m * k / 2, y - 14, 13, { align: 'center' }); const nx = W - 38, ny = 104; g.beginPath(); g.moveTo(nx, ny - 20); g.lineTo(nx + 9, ny + 6); g.lineTo(nx, ny); g.lineTo(nx - 9, ny + 6); g.closePath(); g.fillStyle = '#fff'; g.fill(); label('K', nx, ny + 19, 15, { align: 'center', weight: 700 }); }
   }
@@ -75,7 +90,7 @@ export function createMap(car, on) {
 
   /* --- Etkileşim --- */
   const q = {}; function pick(px, py) { const x = view.x + (px - W / 2) / view.k, z = view.z + (py - H / 2) / view.k; net.query(x, z, -1, q); const T = q.road, i = q.i, v = viewpoints.find(v => hypot(v.x - x, v.z - z) * view.k < 16), c = v ? { road: v.road, i: v.i } : { road: T, i };
-    picked = { road: c.road, s: c.i * c.road.ds, x: c.road.px[c.i], z: c.road.pz[c.i], y: c.road.py[c.i] }; $('atlasPlace').textContent = v ? v.name : c.road.name; $('atlasNote').textContent = `Rakım ${Math.round(picked.y)} m, araca ${kmText(hypot(picked.x - car.x, picked.z - car.z))}`; pop.hidden = false; $('atlasGo').focus({ preventScroll: true }); }
+    picked = { road: c.road, s: c.i * c.road.ds, x: c.road.px[c.i], z: c.road.pz[c.i], y: c.road.py[c.i] }; $('atlasPlace').textContent = v ? v.name : c.road.name; $('atlasNote').textContent = `Rakım ${Math.round(picked.y)} m, ${on.walker() ? 'sana' : 'araca'} ${kmText(hypot(picked.x - who().x, picked.z - who().z))}`; pop.hidden = false; $('atlasGo').focus({ preventScroll: true }); }
   const drop = () => { picked = null; pop.hidden = true; }, fingers = new Map(); let moved = 0, gap = 0;
   cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.offsetX, e.offsetY]); moved = fingers.size > 1 ? 99 : 0; gap = 0; });
   cv.addEventListener('pointermove', e => { const f = fingers.get(e.pointerId); if (!f) return; const dx = e.offsetX - f[0], dy = e.offsetY - f[1]; moved += abs(dx) + abs(dy); f[0] = e.offsetX; f[1] = e.offsetY;
@@ -83,7 +98,7 @@ export function createMap(car, on) {
   const up = e => { const tap = fingers.size === 1 && moved <= 5 && e.type === 'pointerup'; fingers.delete(e.pointerId); gap = 0; cv.classList.remove('drag'); if (tap) pick(e.offsetX, e.offsetY); }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(-clamp(e.deltaY, -240, 240) * .0016), e.offsetX, e.offsetY); }, { passive: false });
   addEventListener('resize', () => { if (api.open) { resize(); limit(); } });
-  $('atlasIn').addEventListener('click', () => zoom(1.5)); $('atlasOut').addEventListener('click', () => zoom(1 / 1.5)); $('atlasMe').addEventListener('click', () => { goal.x = car.x; goal.z = car.z; goal.k = max(goal.k, 1.1); limit(); }); $('atlasAll').addEventListener('click', home);
+  $('atlasIn').addEventListener('click', () => zoom(1.5)); $('atlasOut').addEventListener('click', () => zoom(1 / 1.5)); $('atlasMe').addEventListener('click', () => { goal.x = who().x; goal.z = who().z; goal.k = max(goal.k, 1.1); limit(); }); $('atlasAll').addEventListener('click', home);
   $('atlasClose').addEventListener('click', () => on.close()); $('atlasGo').addEventListener('click', () => { const p = picked; drop(); on.teleport(p.road, p.s); });
   $('atlasMark').addEventListener('click', () => { api.setTarget(picked); drop(); on.target(target); }); $('atlasUnmark').addEventListener('click', () => { api.setTarget(null); on.target(null); });
 
@@ -91,7 +106,7 @@ export function createMap(car, on) {
     setTarget(p) { target = p ? { x: p.x, z: p.z, y: p.y, road: p.road, s: p.s } : null; $('atlasUnmark').hidden = !target; },
     /** Resim ve eğriler ilk açılışta hazırlanır (yaklaşık 0,2 sn). */
     prepare() { if (base) return; base = paintLand(); thin = contours(10, 50); bold = contours(50); },
-    show() { this.prepare(); this.open = true; root.hidden = false; resize(); goal.k = view.k = max(view.k, fit()); if (goal.k < fit() * 1.6) { home(); Object.assign(view, goal); } limit(); last = performance.now(); raf = requestAnimationFrame(loop); requestAnimationFrame(() => root.classList.add('on')); },
+    show() { this.prepare(); this.open = true; root.hidden = false; $('atlasMe').textContent = on.walker() ? 'Bana git' : 'Araca git'; resize(); goal.k = view.k = max(view.k, fit()); if (goal.k < fit() * 1.6) { home(); Object.assign(view, goal); } limit(); last = performance.now(); raf = requestAnimationFrame(loop); requestAnimationFrame(() => root.classList.add('on')); },
     hide() { this.open = false; cancelAnimationFrame(raf); root.classList.remove('on'); root.hidden = true; drop(); fingers.clear(); },
     /** Klavye: oklar ve WASD kaydırır, + − yakınlaştırır. Tuş kullanıldıysa true. */
     key(code) { const d = 90 / view.k, m = { ArrowLeft: [-d, 0], KeyA: [-d, 0], ArrowRight: [d, 0], KeyD: [d, 0], ArrowUp: [0, -d], KeyW: [0, -d], ArrowDown: [0, d], KeyS: [0, d] }[code]; if (m) { goal.x += m[0]; goal.z += m[1]; limit(); return true; } if (code === 'NumpadAdd' || code === 'Equal') { zoom(1.4); return true; } if (code === 'NumpadSubtract' || code === 'Minus') { zoom(1 / 1.4); return true; } if (code === 'Escape' && picked) { drop(); return true; } return false; } };

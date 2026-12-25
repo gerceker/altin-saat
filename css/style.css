@@ -20,6 +20,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2b3240; col
 #where { position: absolute; left: 236px; bottom: 26px; display: grid; gap: 1px; font-size: 15px; color: var(--dim); } #goal { color: var(--ink); font-weight: 600; } #goal:empty { display: none; }
 #dial { position: absolute; right: 24px; bottom: 14px; width: 232px; height: 214px; } #dial svg { width: 100%; height: 100%; overflow: visible; } #dial text { fill: #fff; font-family: inherit; text-anchor: middle; }
 #msg { position: absolute; left: 0; right: 0; top: 18%; text-align: center; font-size: 30px; font-weight: 600; opacity: 0; transform: translateY(-6px); transition: opacity .25s, transform .25s; } #msg.on { opacity: 1; transform: none; } #msg small { display: block; font-size: 18px; font-weight: 500; }
+#prompt { position: absolute; left: 50%; bottom: 15%; transform: translate(-50%, 6px); padding: 8px 18px; border-radius: 4px; background: rgba(16,21,34,.62); font-size: 19px; font-weight: 600; white-space: nowrap; opacity: 0; transition: opacity .2s, transform .2s; } #prompt.on { opacity: 1; transform: translate(-50%, 0); }
+/* Yaya modu: yalnızca pusulalı radar, hedef, harita kısayolu ve ipucu kalır */
+#mkey { display: none; } #hud.foot #mkey { display: block; } #hud.foot :is(#lap, #stat, #dial, #place) { display: none; } #hud.foot #map { width: 164px; height: 164px; } #hud.foot #where { left: 202px; } #hud.foot ~ #sky { display: none; }
 
 /* ---------- Hava ve saat ---------- */
 #sky { position: fixed; z-index: 3; left: 4vw; top: 16px; display: flex; align-items: center; gap: 14px; padding: 7px 14px 7px 7px; border-radius: 6px; background: rgba(16,21,34,.58); font-variant-numeric: tabular-nums; transition: background .2s; } #sky[hidden] { display: none; }
@@ -49,10 +52,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2b3240; col
 
 #panel { width: 372px; flex: none; padding: 20px 22px; background: var(--glass); border-radius: 6px; } #panel[hidden] { display: none; }
 #panel section + section { margin-top: 18px; } #panel h2 { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 8px; font-size: 16px; font-weight: 600; } #panel h2 span { font-weight: 500; color: var(--dim); } #panel p { margin: 8px 0 0; font-size: 14px; color: var(--dim); min-height: 2.8em; }
-#panel input[type=radio] { position: absolute; opacity: 0; } label.mode, label.paint { position: relative; cursor: pointer; flex: 1; }
-#modes, #paints { display: flex; gap: 8px; }
-.mode span { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; background: rgba(255,255,255,.12); border-radius: 4px; font-weight: 600; } .mode:hover span { background: rgba(255,255,255,.22); } .mode input:checked + span { background: #fff; color: #10131c; } kbd { font: inherit; font-size: 13px; opacity: .6; }
+#panel input[type=radio] { position: absolute; opacity: 0; } label.car, label.mode, label.paint { position: relative; cursor: pointer; flex: 1; }
+#cars, #modes, #paints { display: flex; gap: 8px; }
+.car span, .mode span { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; background: rgba(255,255,255,.12); border-radius: 4px; font-weight: 600; } .car:hover span, .mode:hover span { background: rgba(255,255,255,.22); } .car input:checked + span, .mode input:checked + span { background: #fff; color: #10131c; } kbd { font: inherit; font-size: 13px; opacity: .6; }
 .paint span { display: block; height: 46px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); } .paint input:checked + span { box-shadow: 0 0 0 2px #151b2b, 0 0 0 5px #fff; }
+.car span { padding: 0 6px; text-align: center; line-height: 1.15; }
 #ride { width: 100%; height: 32px; margin: 0; accent-color: #fff; cursor: pointer; } .ends { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim); }
 .row { display: flex; gap: 8px; } .row button { flex: 1; font: inherit; font-weight: 600; min-height: 44px; padding: 0 10px; color: var(--ink); background: rgba(255,255,255,.12); border: 0; border-radius: 4px; cursor: pointer; } .row button:hover { background: rgba(255,255,255,.22); } .row button:disabled { opacity: .6; cursor: progress; } .row button[hidden] { display: none; }
 #glbName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #glbNote:empty { display: none; } #glbNote { min-height: 0 !important; }

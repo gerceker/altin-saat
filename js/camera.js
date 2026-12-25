@@ -9,7 +9,7 @@ export function createCameraRig(camera, car, carView) {
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), q = {};
   const rig = { mode: 0, yaw: car.yaw, y: car.y, lag: 0, shake: 0, orbit: 0,
     /** İç kamerada kabin gizlenir, kokpit görünür. */
-    set(n, view = 'drive') { this.mode = n; const cockpit = n === 2 && view === 'drive'; carView.inside.visible = cockpit; carView.cabinGrp.visible = carView.deck.visible = !cockpit; camera.near = n && view === 'drive' ? .06 : .3; },
+    set(n, view = 'drive') { this.mode = n; const cockpit = n === 2 && view === 'drive'; carView.inside.visible = cockpit; carView.cabinGrp.visible = carView.deck.visible = !cockpit; camera.near = view === 'foot' ? .1 : n && view === 'drive' ? .06 : .3; },
     snap() { this.yaw = car.yaw; this.y = car.y; this.lag = 0; },
     update(dt, t, view) {
       const v = car.speed, r = carView.root, yaw = r.rotation.y; let fov;
@@ -30,7 +30,7 @@ export function createCameraRig(camera, car, carView) {
         net.query(eye.x, eye.z, car.hint, q); eye.y = max(this.y + 1.66, q.y + .8) + jy * .025; camera.position.copy(eye);
         camera.lookAt(look.set(r.position.x - sx * 5, this.y + .72 + sin(r.rotation.x) * 4, r.position.z - sz * 5)); fov = 46 + 6 * smooth(0, 80, v);   // 46-52°: dar açı ölçeği gerçekçi gösterir
       } else {
-        const hood = this.mode === 1; if (hood) eye.set(0, 1.06, -.72); else eye.set(-.36, 1.055, .20); eye.y += jy * .004;
+        const hood = this.mode === 1; eye.set(...(hood ? car.spec.hood : car.spec.eye)); eye.y += jy * .004;
         carView.body.updateWorldMatrix(true, false); camera.position.copy(carView.body.localToWorld(eye)); carView.body.getWorldQuaternion(camera.quaternion);
         camera.rotateX(hood ? -.045 : -.03); camera.rotateY(car.steer * (hood ? .08 : .22)); fov = 48 + 4 * smooth(0, 80, v);
       }

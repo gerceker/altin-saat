@@ -2,7 +2,7 @@
 import { PI, sin, cos, min, max, hypot, smooth, damp } from './utils.js';
 import { track, checkpoints, HALF_W } from './track.js';
 import { river, roads } from './network.js';
-import { pathOf } from './map.js';
+import { pathOf, carIcon, walkerIcon } from './map.js';
 
 export function createRadar(canvas) {
   const g = canvas.getContext('2d'), S = canvas.width, R = S / 2 - 4;
@@ -14,25 +14,29 @@ export function createRadar(canvas) {
 
   return {
     full: false, target: null,
-    /** @param next sıradaki kontrol noktası */
-    draw(car, next, dt) {
-      const near = !this.full; k = damp(k, R / (150 + 130 * smooth(10, 70, car.speed)), 3, dt);
-      const scale = near ? k : full.k, rot = near ? car.yaw : 0, cx = S / 2, cy = near ? S * .62 : S / 2, ox = near ? car.x : full.x, oz = near ? car.z : full.z;
+    /** @param next sıradaki kontrol noktası; @param me yaya modunda yaya: radar ona göre ortalanır, araba ayrı işaretlenir, kenarda yönler yazar */
+    draw(car, next, dt, me = null) {
+      const near = !this.full, who = me || car; k = damp(k, me ? R / 70 : R / (150 + 130 * smooth(10, 70, car.speed)), 3, dt);
+      const scale = near ? k : full.k, rot = near ? who.yaw : 0, cx = S / 2, cy = near && !me ? S * .62 : S / 2, ox = near ? who.x : full.x, oz = near ? who.z : full.z;
       g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, S, S); g.save();
       g.beginPath(); g.arc(S / 2, S / 2, R, 0, 2 * PI); g.fillStyle = 'rgba(14,18,30,.5)'; g.fill(); g.clip();
 
       g.save(); g.translate(cx, cy); g.rotate(rot); g.scale(scale, scale); g.translate(-ox, -oz); g.lineJoin = 'round';
       g.lineWidth = max(11, 4 / scale); g.strokeStyle = 'rgba(96,170,214,.75)'; g.stroke(stream); const w2 = max(11, 4.5 / scale); g.lineWidth = w2 + 5 / scale; g.strokeStyle = 'rgba(8,10,18,.75)'; g.stroke(minor); g.lineWidth = w2; g.strokeStyle = 'rgba(255,217,160,.86)'; g.stroke(minor);
       const w = max(HALF_W * 2, 7 / scale); g.lineWidth = w + 5 / scale; g.strokeStyle = 'rgba(8,10,18,.75)'; g.stroke(road); g.lineWidth = w; g.strokeStyle = 'rgba(255,255,255,.86)'; g.stroke(road);
-      gates.forEach((c, i) => { const h = w / 2 + 5 / scale; g.beginPath(); g.moveTo(c.x - c.nx * h, c.z - c.nz * h); g.lineTo(c.x + c.nx * h, c.z + c.nz * h); g.lineWidth = (i === next ? 9 : 5) / scale; g.strokeStyle = i === next ? '#2fb9ef' : i === 0 ? '#1b2030' : 'rgba(27,32,48,.55)'; g.stroke(); });
+      if (!me) gates.forEach((c, i) => { const h = w / 2 + 5 / scale; g.beginPath(); g.moveTo(c.x - c.nx * h, c.z - c.nz * h); g.lineTo(c.x + c.nx * h, c.z + c.nz * h); g.lineWidth = (i === next ? 9 : 5) / scale; g.strokeStyle = i === next ? '#2fb9ef' : i === 0 ? '#1b2030' : 'rgba(27,32,48,.55)'; g.stroke(); });
       g.restore();
 
       // Sıradaki nokta radar dışındaysa yönü kenarda gösterilir
       const mark = (c, r, fill, ring) => { const dx = (c.x - ox) * scale, dz = (c.z - oz) * scale; let px = cx + dx * cos(rot) - dz * sin(rot) - S / 2, py = cy + dx * sin(rot) + dz * cos(rot) - S / 2; const d = hypot(px, py), m = R - 16; if (d > m) { px *= m / d; py *= m / d; } g.beginPath(); g.arc(S / 2 + px, S / 2 + py, r, 0, 2 * PI); g.fillStyle = fill; g.fill(); if (ring) { g.strokeStyle = '#fff'; g.lineWidth = 4; g.stroke(); } };
-      mark(gates[next], 9, '#8fe3ff'); if (this.target) mark(this.target, 12, '#e84a30', true);
+      if (!me) mark(gates[next], 9, '#8fe3ff'); if (this.target) mark(this.target, 12, '#e84a30', true);
 
-      g.translate(near ? cx : cx + (car.x - ox) * scale, near ? cy : cy + (car.z - oz) * scale); if (!near) g.rotate(-car.yaw);
-      g.beginPath(); g.moveTo(0, -17); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.fillStyle = '#ff5b45'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke(); g.fill(); g.restore();
+      if (me) { let dx = (car.x - ox) * scale, dz = (car.z - oz) * scale; const c = cos(rot), s = sin(rot); [dx, dz] = [dx * c - dz * s, dx * s + dz * c]; const l = hypot(dx, dz), m = R - 46, far = l > m; if (far) { dx *= m / l; dz *= m / l; }
+        g.save(); g.translate(cx + dx, cy + dz); if (far) { g.beginPath(); g.arc(0, 0, 22, 0, 2 * PI); g.fillStyle = '#20242c'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.fill(); g.stroke(); } else g.rotate(rot - car.yaw); carIcon(g, far ? 28 : 40); g.restore();
+        if (near) { g.font = '700 27px "Saira Semi Condensed", "Arial Narrow", system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; [['K', 0], ['D', PI / 2], ['G', PI], ['B', -PI / 2]].forEach(([t, a]) => { g.fillStyle = t === 'K' ? '#ff8a76' : 'rgba(255,255,255,.88)'; const x = S / 2 + sin(a + rot) * (R - 20), y = S / 2 - cos(a + rot) * (R - 20); g.lineWidth = 9; g.lineJoin = 'round'; g.strokeStyle = 'rgba(14,18,30,.95)'; g.strokeText(t, x, y); g.fillText(t, x, y); }); }
+        g.save(); g.translate(near ? cx : cx + (me.x - ox) * scale, near ? cy : cy + (me.z - oz) * scale); if (!near) g.rotate(-me.yaw); walkerIcon(g, 9); g.restore(); g.restore(); }
+      else { g.translate(near ? cx : cx + (car.x - ox) * scale, near ? cy : cy + (car.z - oz) * scale); if (!near) g.rotate(-car.yaw);
+      g.beginPath(); g.moveTo(0, -17); g.lineTo(11, 12); g.lineTo(0, 6); g.lineTo(-11, 12); g.closePath(); g.fillStyle = '#ff5b45'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke(); g.fill(); g.restore(); }
       g.beginPath(); g.arc(S / 2, S / 2, R, 0, 2 * PI); g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 2.5; g.stroke();
     },
   };

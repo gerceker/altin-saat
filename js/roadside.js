@@ -6,6 +6,7 @@ import { track, START_S, checkpoints } from './track.js';
 import { net, roads } from './network.js';
 import { ribbon } from './ribbon.js';
 import { walled } from './bridges.js';
+import { solid } from './solids.js';
 import { scene, addMesh, keepDry } from './scene.js';
 import { makeCanvas, asTexture, rnd, textCanvas, grain, weather } from './textures.js';
 import { edgeWobble } from './details.js';
@@ -63,7 +64,7 @@ export function buildRoadside({ roadTex, asphalt, gravel, waveNrm }, groundMat) 
   const flagMats = [];
   { const i = track.idx(START_S), grp = new THREE.Group(), dark = weather(new THREE.MeshStandardMaterial({ color: 0x34373b, roughness: .62, metalness: .5 }), { amp: .28 }), concrete = weather(new THREE.MeshStandardMaterial({ color: 0x8a867c, roughness: .95 }), { amp: .35, freq: .7 }), W = 10.2;
     const box = (w, h, d, x, y, z, m = dark) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; grp.add(b); return b; };
-    for (const s of [-1, 1]) { box(.35, 6.4, .35, s * W, 3.2, -.5); box(.35, 6.4, .35, s * W, 3.2, .5); box(1, .5, 1.8, s * W, .25, 0, concrete); }
+    for (const s of [-1, 1]) { solid(track.px[i] - track.tz[i] * W * s, track.pz[i] + track.tx[i] * W * s, .75); box(.35, 6.4, .35, s * W, 3.2, -.5); box(.35, 6.4, .35, s * W, 3.2, .5); box(1, .5, 1.8, s * W, .25, 0, concrete); }
     const ban = new THREE.MeshStandardMaterial({ map: asTexture(textCanvas(2048, 160, '#c9c6bb', '#2b3340', 'ALTIN SAAT  ·  SAHİL GEÇİDİ', '700 112px "Saira Semi Condensed", "Arial Narrow", Arial')), roughness: .7 });
     box(2 * W + .35, 1.6, 1.1, 0, 5.8, 0, [dark, dark, dark, dark, ban, ban]);
     grp.position.set(track.px[i], track.py[i], track.pz[i]); grp.rotation.y = track.yaw[i]; scene.add(grp);

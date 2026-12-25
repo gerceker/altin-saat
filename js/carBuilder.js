@@ -1,9 +1,11 @@
-/* Araba görünümü: kaplamalar, malzemeler, F40 gövdesi ya da yüklenen GLB, kokpit, farlar, temas gölgesi ve fizikle eşleme. */
+/* Araba görünümü: kaplamalar, malzemeler, yerleşik araçlar (F40, SF90) ya da yüklenen GLB, kokpit, farlar, temas gölgesi ve fizikle eşleme. */
 import * as THREE from 'three';
 import { PI, sin, cos, abs, min, exp, clamp, lerp, smooth, damp, wrapPi } from './utils.js';
 import { scene, keepDry } from './scene.js';
 import { asTexture, pixelCanvas, detailTex, weather, TRIPLANAR } from './textures.js';
 import { buildF40Body, buildF40Wheels } from './f40.js';
+import { buildSF90Body, buildSF90Wheels, sf90Materials } from './sf90.js';
+import { CARS } from './cars.js';
 
 /** Kaplamalar: taban + vernik. flake: metal pullarının gücü, gloss: vernikteki yansıma kontrastı, dust: yol tozu, stripe: gövde boyunca çift şerit rengi. */
 export const PAINTS = [
@@ -12,6 +14,7 @@ export const PAINTS = [
   { id: 'navy', name: 'Koyu lacivert', swatch: 'linear-gradient(135deg,#51617d,#25324a 45%,#151d2c)', mat: { color: 0x18243c, metalness: .82, roughness: .29, clearcoat: 1, clearcoatRoughness: .08 } },
   { id: 'smoke', name: 'Füme', swatch: 'linear-gradient(135deg,#6e6862,#3b3734 45%,#211f1d)', mat: { color: 0x292725, metalness: .90, roughness: .26, clearcoat: 1, clearcoatRoughness: .10 } },
   { id: 'twotone', name: 'Koyu gri, füme çift şerit', swatch: 'linear-gradient(90deg,#666b71 28%,#26272a 28% 44%,#666b71 44% 56%,#26272a 56% 72%,#666b71 72%)', stripe: 0x121315, mat: { color: 0x4b4f54, metalness: .80, roughness: .33, clearcoat: 1, clearcoatRoughness: .12 } },
+  { id: 'fuoco', name: 'Rosso Fuoco, metalik', swatch: 'linear-gradient(135deg,#e2543a,#a3140c 40%,#4a0606)', flake: .55, gloss: 1, dust: .3, mat: { color: 0x9c0602, metalness: .62, roughness: .27, clearcoat: 1, clearcoatRoughness: .025 } },
 ];
 /** Boya gölgelendiricisi (gövdenin yerel konumundan, UV gerekmeden): metal pulları, alt kenarda yol tozu ve temas karartısı, isteğe bağlı şerit. */
 function paintMaterial(p) {
@@ -59,16 +62,16 @@ export function buildCar() {
     tail: std({ color: 0x5a0b08, emissive: 0xe00601, emissiveIntensity: .1, ...two, roughness: .22 }), revL: std({ color: 0x8a8a88, emissive: 0xffffff, emissiveIntensity: 0, ...two, roughness: .3 }),
     signal: std({ color: 0xa84a08, emissive: 0xf07412, emissiveIntensity: .22, ...two, roughness: .25 }), refl: new THREE.MeshPhysicalMaterial({ color: 0x3c0302, emissive: 0x900804, emissiveIntensity: .10, roughness: .12, clearcoat: 1, clearcoatRoughness: .03 }),                 // arka sinyal, tampon reflektörü
     lensR: new THREE.MeshPhysicalMaterial({ color: 0x8a0805, roughness: .04, transparent: true, opacity: .42, depthWrite: false, ...two }), lensA: new THREE.MeshPhysicalMaterial({ color: 0xc86410, roughness: .04, transparent: true, opacity: .34, depthWrite: false, ...two }),
-    muffler: std({ color: 0x4e4b47, metalness: .9, roughness: .42 }), badge: std({ color: 0xf4f6f8, metalness: .6, roughness: .24, transparent: true }),
+    muffler: std({ color: 0x4e4b47, metalness: .9, roughness: .42 }), badge: std({ color: 0xf4f6f8, metalness: .6, roughness: .24, transparent: true }), ...sf90Materials(),
   };
   const mesh = (g, m, parent = body, cast = true) => { const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; parent.add(o); return o; };
 
-  const { group: f40, cabinGrp, deck, pods } = buildF40Body(M, mesh, body), wheels = buildF40Wheels(M, mesh, root);
+  const f40 = buildF40Body(M, mesh, body), wheels = buildF40Wheels(M, mesh, root), { pods } = f40;
   const box = (w, h, d, x, y, f, m, p) => { const o = mesh(new THREE.BoxGeometry(w, h, d), m, p); o.position.set(x, y, -f); return o; };
 
   /* --- Kokpit: yalnızca iç kamerada görünür --- */
   const inside = new THREE.Group(); inside.visible = false; body.add(inside);
-  const trim = weather(new THREE.MeshPhysicalMaterial({ color: 0x242528, roughness: .88, specularIntensity: .5 }), { amp: .32, freq: 4.5, rough: .12, local: true }), seam = new THREE.MeshStandardMaterial({ color: 0x5a5f66, roughness: .7 });
+  const trim = weather(new THREE.MeshPhysicalMaterial({ color: 0x242528, roughness: .88, specularIntensity: .5 }), { amp: .32, freq: 4.5, rough: .12, local: true }), seam = new THREE.MeshStandardMaterial({ color: 0x5a5f66, roughness: .7 }); M.trim = trim.clone(); M.trim.side = THREE.DoubleSide; M.trim.onBeforeCompile = trim.onBeforeCompile; M.trim.customProgramCacheKey = trim.customProgramCacheKey;
   { const g = new THREE.BoxGeometry(1.52, .16, .62, 20, 4, 8), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, p.getY(i) + .035 * exp(-(((x + .36) / .2) ** 2)) * smooth(-.1, .25, z) - .05 * smooth(0, -.31, z) - .03 * (x / .76) ** 4); } g.computeVertexNormals(); mesh(g, trim, inside, false).position.set(0, .785, -.68); box(1.5, .012, .014, 0, .845, .366, seam, inside); }
   for (const s of [-1, 1]) { const a = new THREE.Vector3(s * .735, .82, -.92), b = new THREE.Vector3(s * .60, 1.25, -.10), o = mesh(new THREE.BoxGeometry(.042, .03, a.distanceTo(b)), trim, inside, false); o.position.copy(a).lerp(b, .5); o.lookAt(b); o.updateMatrix(); box(.32, .10, 1.27, s * .665, .795, -.265, trim, inside); }
   box(1.24, .03, .3, 0, 1.262, -.08, trim, inside); const rv = box(.19, .045, .02, .02, 1.195, .30, trim, inside); { const tub = mesh(new THREE.BoxGeometry(1.62, .62, 2.3), new THREE.MeshStandardMaterial({ color: 0x24262b, roughness: .9, side: THREE.BackSide }), inside, false); tub.position.set(0, .53, .45); } box(1.5, .42, .1, 0, .56, .42, trim, inside); rv.rotation.x = .1; const glassM = mesh(new THREE.PlaneGeometry(.18, .037), new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: .04 }), rv, false); glassM.position.z = .0105;
@@ -77,25 +80,31 @@ export function buildCar() {
   for (const a of [0, PI, -PI / 2]) { const o = mesh(new THREE.BoxGeometry(.13, .026, .012), trim, swheel, false); o.position.set(cos(a) * .105, sin(a) * .105, 0); o.rotation.z = a; }
   { const o = mesh(new THREE.BoxGeometry(.012, .034, .034), M.seat, swheel, false); o.position.y = .172; }
 
-  /* --- Farlar ve temas gölgesi --- */
+  const sf90 = buildSF90Body(M, mesh, body), fleet = { f40: { spec: CARS.f40, ...f40, inside, swheel, wheels, tailAt: [[-.566, .688, 2.27], [.566, .688, 2.27]] }, sf90: { spec: CARS.sf90, pods: [], ...sf90, wheels: buildSF90Wheels(M, mesh, root) } }; let active = fleet.f40;
+
+  /* --- Farlar ve temas gölgesi: ışıklar ortaktır, araç değişince yalnızca yerleri değişir (ışık sayısı değişseydi bütün malzemeler yeniden derlenirdi) --- */
   const beam = new THREE.SpotLight(0xffe9c8, 150, 80, .46, 1, 1.5); beam.position.set(0, .62, -2.0); beam.target.position.set(0, .1, -16); body.add(beam, beam.target);
   const glow = new THREE.PointLight(0xff1a08, 0, 9, 1.8); glow.position.set(0, 1.15, 3.9); body.add(glow);
   /* Temas gölgesi (AO): dinamik gölgeden bağımsız, yere paralel, kenarı yumuşak sönümlü düzlemler. Biri gövdenin altı, dördü lastik temas noktaları. */
   const aoTex = (n, pw, hard) => asTexture(pixelCanvas(128, 128, (x, y) => { const u = abs(x / 63.5 - 1), v = abs(y / 63.5 - 1), d = (u ** n + v ** n) ** (1 / n), a = 255 * smooth(1, hard, d) ** pw; return [a, a, a]; }), false);
   const aoPlane = (w, d, tex, opacity, order, parent) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-PI / 2), new THREE.MeshBasicMaterial({ color: 0, alphaMap: tex, transparent: true, opacity, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -4 - order, polygonOffsetUnits: -4 - order })); o.renderOrder = 1 + order; o.position.y = .012 + order * .004; parent.add(o); return o; };
-  aoPlane(3.7, 6.5, aoTex(2.2, 1.1, .1), .66, 0, root).position.z = .07; aoPlane(2.42, 5.1, aoTex(3.4, 1, .62), .88, 1, root).position.z = .07;
-  { const spot = aoTex(2, 1, .3); for (const w of wheels) { const o = aoPlane(.92, 1.12, spot, .96, 2, root); o.position.x = w.pivot.position.x; o.position.z = w.pivot.position.z; } }
+  const under = [aoPlane(3.7, 6.5, aoTex(2.2, 1.1, .1), .66, 0, root), aoPlane(2.42, 5.1, aoTex(3.4, 1, .62), .88, 1, root)]; for (const o of under) o.position.z = .07;
+  { const spot = aoTex(2, 1, .3); for (const c of Object.values(fleet)) for (const w of c.wheels) { const o = w.spot = aoPlane(.92, 1.12, spot, .96, 2, root); o.position.x = w.pivot.position.x; o.position.z = w.pivot.position.z; } }
 
   let bump = 0, ride = 0, custom = null, envTex = null;
   const reflect = o => o.traverse(n => { if (n.isMesh) for (const m of [n.material].flat()) if (m.isMeshStandardMaterial && !m.envMap && m.roughness < .6) { m.envMap = envTex; m.needsUpdate = true; } });
   const painted = []; root.traverse(o => { if (o.material === M.paint) painted.push(o); });
   const dry = o => o.traverse(n => { if (n.isMesh) for (const m of [n.material].flat()) keepDry(m); }); dry(root); paints.forEach(keepDry);                  // araba, çevrenin ıslanma koyulaşmasına girmez
-  return { root, body, inside, cabinGrp, deck, lights: false, lamps: { beam, glow, tail: M.tail, head: M.head, pods, body: f40 },
+  /** Seçili aracın parçalarını gösterir; own yanlışsa (yüklenen model) hepsi gizlenir. */
+  const show = own => { for (const c of Object.values(fleet)) { const on = c === active; c.group.visible = own && on; if (!on) c.inside.visible = false; for (const w of c.wheels) { w.pivot.visible = own && on; w.spot.visible = on; } } };
+  return { root, body, fleet, get active() { return active; }, get inside() { return active.inside; }, get cabinGrp() { return active.cabinGrp; }, get deck() { return active.deck; }, lights: false, lamps: { beam, glow, tail: M.tail, head: M.head, pods, get body() { return active.group; } },
+    /** Garajdan araç seçimi. İki araç da sahnede durur, yalnızca görünürlük değişir: geçişte derleme ve takılma olmaz. */
+    setCar(id) { active = fleet[id]; const [, nose, tail] = active.spec.box, k = (nose + tail) / 4.5; for (const o of under) { o.position.z = (tail - nose) / 2 + .02; o.scale.z = k; } show(!custom); },
     setPaint(i) { for (const o of painted) o.material = paints[i]; },
-    /** F40'ın yerine yüklenen modeli koyar; null verilirse F40 geri gelir. Eski modeli döndürür. */
+    /** Yerleşik aracın yerine yüklenen modeli koyar; null verilirse yerleşik araç geri gelir. Eski modeli döndürür. */
     setModel(m) { const old = custom; old?.group.removeFromParent(); custom = m; if (m) { dry(m.group); reflect(m.group); body.add(m.group); } return old; },
     /** Boya, cam ve jantların çevre yansıması. */
-    setEnvironment(tex) { envTex = tex; for (const m of [...paints, M.glass, M.smoke, M.lens, M.gloss, M.rim, M.lip, M.pipe, M.lensR, M.lensA, M.refl, M.badge]) { m.envMap = tex; m.needsUpdate = true; } if (custom) reflect(custom.group); },
+    setEnvironment(tex) { envTex = tex; for (const m of [...paints, M.glass, M.smoke, M.lens, M.gloss, M.rim, M.lip, M.pipe, M.carbon, M.rimD, M.caliperD, M.lensR, M.lensA, M.refl, M.badge]) { m.envMap = tex; m.needsUpdate = true; } if (custom) reflect(custom.group); },
     /** Fizik durumunu (iki adım arası ara değerle) modele uygular. */
     sync(car, k, dt, t) {
       const p = car.prev, mix = n => lerp(p[n], car[n], k), yaw = p.yaw + wrapPi(car.yaw - p.yaw) * k;
@@ -104,12 +113,12 @@ export function buildCar() {
       const stiff = 1 + car.rideHeight * 6, kp = car.mode.pitch * stiff, kr = car.mode.roll * stiff; ride = damp(ride, car.rideHeight, 6, dt);   // alçak araç daha az yatar
       body.rotation.set(clamp(mix('sf') * .0044 * kp, -.055, .055) + n * .0045, 0, clamp(mix('sr') * .0062 * kr, -.085, .085) + sin(t * 53 + 2) * bump * .006);     // kalkışta arka çöker, frende burun dalar
       body.position.y = ride + mix('heave') + n * .008 - clamp(car.speed * car.speed * 3e-6, 0, .018);
-      wheels.forEach((w, i) => { const c = car.wheels[i]; w.spin.rotation.x = -c.spin; if (w.f > 0) w.pivot.rotation.y = car.steer; w.pivot.position.y = w.R + (c.surf ? abs(sin(t * 39 + i * 2)) * .012 * min(1, car.rough * 2) : 0); });
+      const { inside, swheel, wheels } = active; wheels.forEach((w, i) => { const c = car.wheels[i]; w.spin.rotation.x = -c.spin; if (w.f > 0) w.pivot.rotation.y = car.steer; w.pivot.position.y = w.R + (c.surf ? abs(sin(t * 39 + i * 2)) * .012 * min(1, car.rough * 2) : 0); });
       swheel.rotation.z = car.steer * 3.6;
-      const own = !custom || inside.visible; f40.visible = own; for (const w of wheels) w.pivot.visible = own;              // yüklenen modelin içi bilinmez: kokpit kamerası F40'ın kokpitini gösterir
+      const own = !custom || inside.visible; show(own);              // yüklenen modelin içi bilinmez: kokpit kamerası seçili aracın kokpitini gösterir
       if (custom) { custom.group.visible = !own; custom.wheels?.forEach((w, i) => { w.spin.rotation.x = -car.wheels[i].spin; if (i < 2) w.pivot.rotation.y = car.steer; }); }
       for (const p of pods) { p.rotation.x = damp(p.rotation.x, this.lights ? .46 : 0, 7, dt); p.userData.inner.visible = p.rotation.x > .01; }                          // açılır farlar
       M.tail.emissiveIntensity = damp(M.tail.emissiveIntensity, car.braking ? 2.2 : this.lights ? .5 : .1, 30, dt); glow.intensity = damp(glow.intensity, car.braking ? 1.1 : 0, 30, dt);
-      M.revL.emissiveIntensity = car.gear < 0 ? 3 : 0; M.head.emissiveIntensity = this.lights ? 3.2 : 0; beam.intensity = this.lights ? 70 : 0;
+      M.revL.emissiveIntensity = car.gear < 0 ? 3 : 0; M.head.emissiveIntensity = this.lights ? 3.2 : 0; M.led.emissiveIntensity = this.lights ? 3.4 : 1.1; beam.intensity = this.lights ? 70 : 0;
     } };
 }

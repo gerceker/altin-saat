@@ -10,6 +10,7 @@ import { scene, ATMO, keepDry } from './scene.js';
 import { visibleGround } from './terrain.js';
 import { scatter } from './scenery.js';
 import { weather } from './textures.js';
+import { solid } from './solids.js';
 import { DETAIL_LAYER } from './reflections.js';
 
 const STEP = 36, REAL = 5, POWER = 400, RANGE = 34, HEAD = { x: -2.82, y: 8.78 };
@@ -29,6 +30,7 @@ export function buildStreetLights(busy) {
   for (const T of roads) { if (T === track) continue; for (const [s, sd] of [[34, 1], [70, -1], [T.length - 34, 1], [T.length - 70, -1]]) put(T, s, sd); if (T.lampEvery) for (let s = 70 + T.lampEvery, n = 0; s < T.length - 90; s += T.lampEvery, n++) put(T, s, n & 1 ? -1 : 1); }
   for (const v of viewpoints) for (const d of [-1, 1]) { const s = v.s + d * (v.len / 2 - 3); if (!list.some(l => l.T === v.road && l.sd === v.side && abs(l.i * l.T.ds - s) < 12)) put(v.road, s, v.side); }
 
+  for (const l of list) solid(l.x, l.z, .22);
   /* --- Geometri: dişi flanş, kapaklı alt gövde, incelen direk, kavisli konsol, armatür --- */
   const steel = weather(new THREE.MeshStandardMaterial({ color: 0x5f6669, metalness: .55, roughness: .52 }), { amp: .30, freq: .8, rough: .15 });
   { const arm = new THREE.CatmullRomCurve3([[0, 7.1, 0], [0, 7.9, 0], [-.22, 8.5, 0], [-.95, 8.80, 0], [-2.45, 8.90, 0]].map(p => new THREE.Vector3(...p)));
@@ -47,7 +49,7 @@ export function buildStreetLights(busy) {
   /* --- Hale: kuru gecede küçük, yağmurda geniş ve puslu --- */
   const uH = { value: 900 }, halo = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap(l => l.lens.toArray()), 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(list.map(l => l.t), 1));
     const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uH, uAtmo: { value: ATMO }, uC: lampU.uLampC, uFog: { value: .0007 } },
-      vertexShader: `attribute float aT; uniform vec4 uAtmo[11]; uniform float uH, uFog; varying float vA; varying float vCore;
+      vertexShader: `attribute float aT; uniform vec4 uAtmo[13]; uniform float uH, uFog; varying float vA; varying float vCore;
         void main(){ vec4 p = modelViewMatrix * vec4(position, 1.); float d = length(p.xyz), on = smoothstep(aT, aT + .38, uAtmo[2].w), rain = uAtmo[0].w; p.xyz *= 1. - min(.6 / d, .5);
           float size = mix(2.2, 4.6, rain) * (1. + min(d, 240.) * .006); gl_Position = projectionMatrix * p; gl_PointSize = clamp(size * uH * projectionMatrix[1][1] * .5 / max(-p.z, .1), 3., 700.);
           vA = on * on * mix(.34, .42, rain) * exp(-d * uFog * 1.1) * smoothstep(1., 6., d); vCore = mix(26., 13., rain); }`,
@@ -58,8 +60,8 @@ export function buildStreetLights(busy) {
     for (const l of list) { const b = pos.length / 3; for (let a = -R; a <= R; a++) for (let c = 0; c < C; c++) { const T = l.T, i = T.at(l.i + a); T.world(i, lerp(-T.offL[i] + .1, T.offR[i] - .1, c / (C - 1)), .022, p); pos.push(p.x, p.y, p.z); lamp.push(...l.lens.toArray()); t.push(l.t); const k = b + (a + R) * C + c; if (a < R && c < C - 1) idx.push(k, k + 1, k + C, k + 1, k + C + 1, k + C); } }
     const g = new THREE.BufferGeometry(), f = (n, v, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(v, s)); f('position', pos, 3); f('aPos', lamp, 3); f('aT', t, 1); g.setIndex(idx);
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { uAtmo: { value: ATMO }, uC: lampU.uLampC, uFocus, uFog: halo.material.uniforms.uFog },
-      vertexShader: `attribute vec3 aPos; attribute float aT; uniform vec4 uAtmo[11], uFocus; varying vec3 vL; varying float vK, vD; void main(){ vL = position - aPos; vK = smoothstep(aT, aT + .38, uAtmo[2].w); vK *= vK * smoothstep(uFocus.w * .62, uFocus.w, distance(aPos.xz, uFocus.xz)); vec4 p = modelViewMatrix * vec4(position, 1.); vD = length(p.xyz); gl_Position = projectionMatrix * p; }`,
-      fragmentShader: `uniform vec4 uAtmo[11]; uniform vec3 uC; uniform float uFog; varying vec3 vL; varying float vK, vD; ${CONE} void main(){ if (vK < .002) discard; gl_FragColor = vec4(uC * vK * lampCone(vL) * ${(POWER * .0088).toFixed(3)} * mix(1., .5, uAtmo[1].w) * exp(-vD * uFog), 1.); }` })); m.frustumCulled = false; m.renderOrder = 2; scene.add(m); return m; })();
+      vertexShader: `attribute vec3 aPos; attribute float aT; uniform vec4 uAtmo[13], uFocus; varying vec3 vL; varying float vK, vD; void main(){ vL = position - aPos; vK = smoothstep(aT, aT + .38, uAtmo[2].w); vK *= vK * smoothstep(uFocus.w * .62, uFocus.w, distance(aPos.xz, uFocus.xz)); vec4 p = modelViewMatrix * vec4(position, 1.); vD = length(p.xyz); gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `uniform vec4 uAtmo[13]; uniform vec3 uC; uniform float uFog; varying vec3 vL; varying float vK, vD; ${CONE} void main(){ if (vK < .002) discard; gl_FragColor = vec4(uC * vK * lampCone(vL) * ${(POWER * .0088).toFixed(3)} * mix(1., .5, uAtmo[1].w) * exp(-vD * uFog), 1.); }` })); m.frustumCulled = false; m.renderOrder = 2; scene.add(m); return m; })();
 
   /* --- Gerçek ışıklar --- */
   const spots = Array.from({ length: REAL }, () => { const s = new THREE.SpotLight(0xffffff, 0, RANGE, 1.18, .95, 2); s.color.copy(lampU.uLampC.value); scene.add(s, s.target); return s; }), f = new THREE.Vector3(), order = list.map(l => ({ l, d: 0 }));

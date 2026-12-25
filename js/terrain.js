@@ -1,7 +1,7 @@
 /* Arazi yükseklikleri, arazi ağı ve deniz. */
 import * as THREE from 'three';
 import { PI, abs, min, max, hypot, floor, clamp, lerp, smooth, fbm } from './utils.js';
-import { roads, crossings } from './network.js';
+import { net, roads, crossings } from './network.js';
 import { coastZ, naturalHeight, riverAt, forest } from './land.js';
 import { uTime, addMesh, keepDry } from './scene.js';
 import { TRI } from './surfaces.js';
@@ -38,6 +38,13 @@ export const mouthAt = (x, z) => smooth(-22, 5, z - coastZ(x));
 export const landAt = (x, z) => { const g = gridAt(heights, x, z), e = gridAt(streamDist, x, z); if (e > 14) return g; const s = riverAt(x, z), d = s.d - s.hw; return d < 11 ? max(g, s.y + bankAt(d) - 2.4 * mouthAt(x, z)) : g; };
 /** Görünen zemin yüksekliği (banket + arazi). */
 export const visibleGround = (x, z, q) => { const d = q.over > 0 || q.road?.span[q.i] === 1 ? 99 : abs(q.lat) - q.off, h = landAt(x, z); return d > 9 ? h : max(q.y - skirt(d), h); };
+const gq = {};
+/** Ayağın basacağı yükseklik: yol, köprü tabliyesi, sığ geçit, banket ya da arazi. from: ayağın şimdiki yüksekliği; tabliyenin altındaki yaya köprünün üstüne sıçramaz.
+    out: net.query alanları ve deck (köprünün üstünde mi). */
+export function getGroundHeight(x, z, from = Infinity, out = gq) {
+  const q = net.query(x, z, -1, out), kind = q.over > 0 ? -1 : q.road.span[q.i]; q.deck = kind === 1 && abs(q.lat) < q.off + .44 && from > q.y - 1;
+  return q.deck || (kind === 0 || kind === 2) && abs(q.lat) < q.off ? q.y : visibleGround(x, z, q);
+}
 export const col = h => new THREE.Color(h), PAL = { grass: col('#65653f'), dry: col('#8b7f5f'), dark: col('#474b34'), rock: col('#7d766c'), sand: col('#b5a88f'), dirt: col('#7c7060'), bare: col('#776a59'), gravel: col('#77726a'), litter: col('#554a35'), moss: col('#4c5532'), straw: col('#9a8c66'), wet: col('#5c5546') };
 /** @param road 9: yoldan uzak, 0: çakıl banket, 1: toprak; @param f orman yoğunluğu; @param sd su kenarına uzaklık */
 export function groundColor(out, h, slope, x, z, road, f = gridAt(woods, x, z), sd = gridAt(streamDist, x, z)) {

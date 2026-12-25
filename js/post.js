@@ -26,15 +26,15 @@ const FINISH = {
     }`,
 };
 
-/** Renk düzeltme (ekran uzayında, ton eşlemeden sonra): hafif solgunluk, yumuşak kontrast, serin gölge / ılık ışık, kenar karartma, ince film greni. */
+/** Renk düzeltme (ekran uzayında, ton eşlemeden sonra): hafif kontrast, serin gölge / ılık ışık, kenar karartma, ince film greni. */
 const GRADE = {
   uniforms: { tDiffuse: { value: null }, uSeed: { value: 0 } }, vertexShader: FINISH.vertexShader,
   fragmentShader: /* glsl */`uniform sampler2D tDiffuse; uniform float uSeed; varying vec2 vU;
     void main(){
-      vec3 c = clamp(texture2D(tDiffuse, vU).rgb, 0., 1.); c = max(c - .022, 0.) / .978; c = mix(c, c * c * (3. - 2. * c), .66);
-      float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, .92);
-      c *= mix(vec3(.965, .995, 1.035), vec3(1.02, 1.0, .965), smoothstep(.08, .75, l));
-      vec2 d = vU - .5; c *= 1. - .26 * smoothstep(.12, .62, dot(d, d) * 1.4);
+      vec3 c = clamp(texture2D(tDiffuse, vU).rgb, 0., 1.); c = mix(c, c * c * (3. - 2. * c), .14);
+      float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, 1.02);
+      c *= mix(vec3(.985, .998, 1.02), vec3(1.01, 1.0, .985), smoothstep(.08, .75, l));
+      vec2 d = vU - .5; c *= 1. - .20 * smoothstep(.12, .62, dot(d, d) * 1.4);
       float g = fract(sin(dot(gl_FragCoord.xy + uSeed, vec2(12.9898, 78.233))) * 43758.5453) - .5; gl_FragColor = vec4(c + g * .022 * (1. - l * .6), 1.);
     }`,
 };
@@ -53,7 +53,7 @@ class HistoryPass extends Pass {
 export function createPost(sun, onResize) {
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(4, 4) })), finish = new ShaderPass(FINISH), grade = new ShaderPass(GRADE), hist = new HistoryPass(), bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .14, .5, 1.4);
   for (const p of [new RenderPass(scene, camera), hist, bloom, finish, new OutputPass(), grade]) composer.addPass(p);
-  let scale = min(devicePixelRatio || 1, 1.75), frames = 0, time = 0, age = 0, slow = 0;
+  let scale = min(devicePixelRatio || 1, 1.75), frames = 0, time = 0, age = 0, slow = 0, due = false;
   function resize() { const w = max(innerWidth, 1), h = max(innerHeight, 1); renderer.setPixelRatio(scale); renderer.setSize(w, h, false); composer.setPixelRatio(scale); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); onResize(h * scale); }
   addEventListener('resize', resize); resize();
   return {
@@ -61,11 +61,12 @@ export function createPost(sun, onResize) {
     /** Yükleme ekranında bütün geçişleri bir kez çalıştırır. */
     prime() { hist.enabled = true; composer.render(0); hist.enabled = false; history.ready = false; },
     mood(night, rain, wet) { bloom.strength = .14 + .13 * night + .07 * rain; bloom.radius = .5 + .12 * max(night, rain); bloom.threshold = 1.4 - .35 * night; hist.enabled = wet > .01; if (!hist.enabled) history.ready = false; },
-    render(dt, blur) { finish.uniforms.uBlur.value = blur; grade.uniforms.uSeed.value = reducedMotion ? 0 : Math.random() * 97; composer.render(dt); },
+    render(dt, blur) { if (due) { due = false; resize(); }                                    // tuval boyutlanınca silinir: hemen ardından çizilmeli, yoksa bir kare boş görünür
+      finish.uniforms.uBlur.value = blur; grade.uniforms.uSeed.value = reducedMotion ? 0 : Math.random() * 97; composer.render(dt); },
     /** Yarım saniyede bir FPS döndürür; uzun süre 45'in altındaysa çözünürlüğü kademeli düşürür. */
     measure(raw) {
       frames++; time += raw; age += raw; if (time < .5) return 0; const fps = frames / time; slow = fps < 45 && age > 4 && raw < .5 ? slow + 1 : 0; frames = time = 0;
-      if (slow >= 4 && scale > .7) { scale = max(.7, scale * .85); slow = 0; resize(); if (scale < 1 && sun.shadow.mapSize.x > 2048) { sun.shadow.mapSize.set(2048, 2048); sun.shadow.map?.dispose(); sun.shadow.map = null; } }
+      if (slow >= 4 && scale > .7) { scale = max(.7, scale * .85); slow = 0; due = true; if (scale < 1 && sun.shadow.mapSize.x > 2048) { sun.shadow.mapSize.set(2048, 2048); sun.shadow.map?.dispose(); sun.shadow.map = null; } }
       return fps; },
   };
 }

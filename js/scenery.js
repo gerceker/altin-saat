@@ -10,6 +10,7 @@ import { TRI } from './surfaces.js';
 import { DETAIL_LAYER } from './reflections.js';
 import { coastZ, heights, roadDist, streamDist, woods, gridAt, landAt, visibleGround } from './terrain.js';
 import { inYard } from './buildings.js';
+import { solid } from './solids.js';
 
 const vTmp = new THREE.Vector3();
 /* --- Örnekli (instanced) nesneler: hücrelere bölünür, görüş dışı hücreler çizilmez. far: bu uzaklıktan (m) sonra birkaç pikselden küçük kalan ayrıntı hiç çizilmez --- */
@@ -25,7 +26,7 @@ export function distantMesh(o, far) { o.geometry.computeBoundingSphere(); const 
 /** Ağaçlar: yakında ayrıntılı, uzakta birkaç büyük karttan oluşan sade geometri. Uzak hâl geniş kümeler hâlinde tek çağrıda çizilir;
     kameraya yaklaşan hücre kümeden çıkar, yerine ayrıntılı ağı görünür. */
 const lods = [], LOD = 95, SUPER = 580; export const stats = {};
-function scatterLod(near, far, mat, items) { const n0 = scene.children.length; scatter(near, mat, items, { cell: 88, name: 'agac' }); const groups = new Map();
+function scatterLod(near, far, mat, items) { for (const t of items) solid(t.x, t.z, .24 * (t.s[0] ?? t.s)); const n0 = scene.children.length; scatter(near, mat, items, { cell: 88, name: 'agac' }); const groups = new Map();
   for (const a of scene.children.slice(n0)) { a.computeBoundingSphere(); a.visible = false; const c = a.boundingSphere.center, k = floor(c.x / SUPER) + ',' + floor(c.z / SUPER); groups.has(k) ? groups.get(k).push(a) : groups.set(k, [a]); }
   for (const cells of groups.values()) { const n = cells.reduce((s, a) => s + a.count, 0), im = new THREE.InstancedMesh(far, mat, n); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); im.name = 'agacUzak'; im.receiveShadow = true; scene.add(im);
     im.boundingSphere = new THREE.Sphere().copy(cells[0].boundingSphere); for (const a of cells) im.boundingSphere.union(a.boundingSphere); const g = { im, cells }; lods.push(g); fillFar(g); } }
@@ -138,7 +139,7 @@ export function buildScenery({ needleTex, leafTex, frondTex, grassTex, soil }, g
   /* Palmiyeler: sahil düzlüğünde, tekli ve ikili-üçlü öbekler */
   { const L = []; for (const T of roads) for (let s = 60; s < T.length - 30; s += 52) for (const sd of [-1, 1]) { const i0 = T.idx(s + sd * 13 + (r() - .5) * 26); if (r() < .22 || T.pz[i0] < 345 || T.py[i0] > 9) continue; const n = r() < .28 ? 2 + floor(r() * 2) : 1;
       for (let k = 0; k < n; k++) { const i = T.idx(i0 * T.ds + k * (2 + r() * 2)), { x, z } = beside(T, i, sd * ((sd > 0 ? T.offR : T.offL)[i] + 2.6 + r() * 3.4 + k * .8)); if (inYard(x, z, 0) || gridAt(roadDist, x, z) < 1.2 || stream(x, z) < 2) continue; T.query(x, z, i, q); const s = .66 + r() * .5, w = .9 + r() * .25; L.push({ x, y: visibleGround(x, z, q), z, r: r() * 6.3, rx: (r() - .5) * .16, rz: (r() - .5) * .16, v: any(), s: [s * w, s * (.88 + r() * .34), s * w], c: tint(.3) }); } }
-    scatterVar(palms, frondMat, L, { cell: 520 }); }
+    for (const t of L) solid(t.x, t.z, .20 * t.s[0]); scatterVar(palms, frondMat, L, { cell: 520 }); }
   /* --- Çalılar: ormanda alt örtü, açıkta öbek öbek maki, dere boyunda sık --- */
   { const L = garden.bushes.map(b => ({ ...b, v: any() })); for (let n = 0; n < 32000 && L.length < 12500; n++) { const [T, i] = pick(), c = beside(T, i, side() * (10.5 + r() ** 1.7 * 80)), f = wood(c.x, c.z), wet = smooth(26, 6, stream(c.x, c.z)); if (r() > .20 + f * .75 + wet * .6) continue; const forestish = f > .4, m = 1 + floor(r() ** 1.5 * (forestish ? 6 : 9)), spread = 1 + m * .55, v = any(), col = forestish ? hsl(.19 + r() * .10, .10 + r() * .12, .42 + r() * .30) : tint(.45), sz = (.5 + r() ** 1.6 * 1.1) * (forestish ? .95 : 1);
       for (let k = 0; k < m; k++) { const x = c.x + (r() - .5) * 2 * spread, z = c.z + (r() - .5) * 2 * spread, d = gridAt(roadDist, x, z), h = gridAt(heights, x, z), w = sz * (.5 + r() * .8); if (d < 2.6 + w || h < 2.6 || stream(x, z) < .9 || inYard(x, z, 0) || !forestish && !wet && fbm(x * .03 + 11, z * .03, 3) < .47) continue; L.push({ x, y: landAt(x, z) - .12, z, r: r() * 6.3, v: r() < .7 ? v : any(), s: [w, w * (.6 + r() * .6), w * (.8 + r() * .4)], c: r() < .7 ? col : tint(.4) }); } }
@@ -148,6 +149,7 @@ export function buildScenery({ needleTex, leafTex, frondTex, grassTex, soil }, g
     for (let n = 0; n < 16000 && L.length < 2300; n++) { const [T, i] = pick(), c = beside(T, i, side() * (13 + r() ** 1.4 * 125)), sl = slopeAt(c.x, c.z), h = gridAt(heights, c.x, c.z), dry = 1 - wood(c.x, c.z), stony = smooth(.46, .62, fbm(c.x * .012 + 31, c.z * .012, 3)); if (h < -1 || r() > .03 + dry * (.05 + stony * .30) + sl * .9) continue; const big = .6 + r() ** 2.2 * (sl > .3 ? 3.6 : 2.1); put(c.x, c.z, big, .82); for (let k = 0, m = 2 + floor(r() * (4 + stony * 5)); k < m; k++) { const a = r() * 6.3, d = big * (1 + r() * 2.2); put(c.x + cos(a) * d, c.z + sin(a) * d, big * (.10 + r() * .32)); } }
     for (let n = 0; n < 950; n++) { const i = floor(r() * (river.N - 60)), hw = river.half[i], lat = side() * (hw * (.35 + r() ** .6 * .95)), { x, z } = beside(river, i, lat), s = .16 + r() ** 3 * 1.25; put(x, z, s, .72, true); if (L.length && L.at(-1).x === x) L.at(-1).y = river.py[i] - (abs(lat) < hw ? .42 : -.05) + s * .1; }
     for (let n = 0, m = 0; n < 5000 && m < 260; n++) { const x = (r() - .5) * 2300, z = coastZ(x) - 20 + r() * 34, h = gridAt(heights, x, z); if (h < -1.2 || h > 3) continue; m++; put(x, z, .35 + r() ** 3 * 1.9); }
+    for (const t of L) if (t.s[1] > .34) solid(t.x, t.z, Math.min(t.s[0], t.s[2]) * .82);
     stats.rocks = L.length; scatterVar(rocks, rockMat, L.filter(t => t.s[1] > .8), { cell: 520, far: 700, name: 'kaya' }); scatter(rocks[1], rockMat, L.filter(t => t.s[1] <= .8), { cell: 190, layer: DETAIL_LAYER, far: 210, name: 'kaya' }); }
   /* --- Banket taşları ve otlar: yalnızca yol yakınında, gölge düşürmez. Ormanda ve dere boyunda uzun yeşil, bozkırda kısa ve sarı --- */
   { const S = [], G = [], free = (T, i, x, z) => !T.span[i] && !(T.near[i] && net.taken(x, z, T, i, .3)); for (let n = 0; n < 9800; n++) { const [T, i] = pick(), sd = side(), off = (sd > 0 ? T.offR : T.offL)[i], pad = (sd > 0 ? T.padR : T.padL)[i], lat = sd * lerp(max(T.paved[i], T.kerb[i] ? T.hw + 1 : 0) + pad + .12, off + 2.2, r() ** 1.3), { x, z } = beside(T, i, lat); if (!free(T, i, x, z)) continue; T.query(x, z, i, q); const s = .018 + r() ** 5 * .10; S.push({ x, y: visibleGround(x, z, q) - .01, z, r: r() * 6.3, rx: r(), rz: r(), s: [s, s * .7, s * (.8 + r() * .5)], c: rockTint() }); }
@@ -159,6 +161,6 @@ export function buildScenery({ needleTex, leafTex, frondTex, grassTex, soil }, g
 
   /* Deniz feneri */
   { const lh = new THREE.Group(), white = weather(new THREE.MeshStandardMaterial({ color: 0xc9c4b8, roughness: .85 })), red = weather(new THREE.MeshStandardMaterial({ color: 0x7e4038, roughness: .8 })); [[2.6, 2.3, 7, 3.5, white], [2.3, 2, 6, 10, red], [2, 1.7, 6, 16, white], [2.4, 2.4, .5, 19.2, red], [.1, 1.8, 1.8, 22.8, red]].forEach(([a, b, h, y, m]) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(a, b === 1.8 ? b : b + .3, h, 20), m); c.position.y = y; lh.add(c); });
-    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 2.4, 14), new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffd28a, emissiveIntensity: 3 })); lamp.position.y = 20.6; lh.add(lamp); const lx = 742, lz = coastZ(742) - 12; lh.position.set(lx, gridAt(heights, lx, lz) - 1, lz); scene.add(lh); }
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 2.4, 14), new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffd28a, emissiveIntensity: 3 })); lamp.position.y = 20.6; lh.add(lamp); const lx = 742, lz = coastZ(742) - 12; solid(lx, lz, 2.7); lh.position.set(lx, gridAt(heights, lx, lz) - 1, lz); scene.add(lh); }
   return { rock: rocks[0], rockMat, tuft: tufts[1], grass: tufts[0], grassMat, bush: bushes[1], bushMat, rockTint, tint };
 }
