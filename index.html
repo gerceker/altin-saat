@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Altın Saat: Sahil Geçidi</title>
+<meta name="claude:search" content="Tarayıcıda çalışan 3D araba sürüş oyunu. Öğleden sonra ışığında sahil ve dağ yolundan geçen kapalı bir parkurda ve üç tali yolda Ferrari F40 sürülür; dere, köprüler, seyir tepeleri, ormanlar ve tam ekran harita vardır; istenirse kendi GLB araç modelin yüklenir. Yağmurlu hava ve ıslak yol, 24 saatlik gün döngüsü, sokak lambaları, Comfort, Sport ve Drift sürüş modları, beş kaplama, süspansiyon yüksekliği, sentetik motor sesi, radar, tur ve sektör süreleri vardır. Forza benzeri yarış, driving game, racing simulator, Three.js.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="view" aria-label="3D sürüş sahnesi"></canvas>
+
+<div id="hud">
+  <div id="lap">
+    <div class="time"><span id="tNow">0:00.000</span><span id="tDelta"></span></div>
+    <div id="cps"></div>
+    <div id="sectors"></div>
+    <dl>
+      <div><dt>Tur</dt><dd id="tLap">–</dd></div>
+      <div><dt>Son</dt><dd id="tLast">–</dd></div>
+      <div><dt>En iyi</dt><dd id="tBest">–</dd></div>
+      <div><dt>İdeal</dt><dd id="tIdeal">–</dd></div>
+    </dl>
+  </div>
+  <div id="stat">
+    <b id="sMode">Sport</b><br><b id="sFps">–</b> FPS, <span id="sCam">Takip</span> kamera<br>
+    <button id="mute" type="button">Ses açık</button>
+    <div id="sState"></div>
+  </div>
+  <canvas id="map" width="400" height="400"></canvas>
+  <div id="where"><span id="place"></span><b id="goal"></b></div>
+  <div id="dial">
+    <svg viewBox="0 0 232 214" aria-hidden="true">
+      <g fill="none" stroke-width="7">
+        <path id="arcBg" stroke="rgba(255,255,255,.28)" pathLength="100"/>
+        <path id="arcRed" stroke="#ff5b45" stroke-opacity=".75" pathLength="100"/>
+        <path id="arc" stroke="#fff" pathLength="100"/>
+      </g>
+      <text id="spd" x="116" y="128" font-size="66" font-weight="600">0</text>
+      <text x="116" y="149" font-size="15" fill-opacity=".8">km/h</text>
+      <text id="gear" x="116" y="66" font-size="26" font-weight="700">N</text>
+      <text id="rpm" x="116" y="184" font-size="14" fill-opacity=".8">0 d/dk</text>
+    </svg>
+  </div>
+  <div id="msg" role="status"></div>
+</div>
+
+<div id="sky" role="group" aria-label="Hava ve saat" hidden>
+  <div id="wx" role="group" aria-label="Hava">
+    <button type="button" data-w="sun"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.6"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Güneşli</button>
+    <button type="button" data-w="rain"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 15.5a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18 7.8a3.9 3.9 0 0 1-.4 7.7zM8.5 18.5l-1 3M12.5 18.5l-1 3M16.5 18.5l-1 3"/></svg>Yağmurlu</button>
+  </div>
+  <div id="time"><label for="hour" class="sr">Saat</label><b id="hourVal">17:30</b><input id="hour" type="range" min="0" max="24" step="0.05" value="17.5"></div>
+  <div id="presets" role="group" aria-label="Hazır saatler"></div>
+</div>
+
+<div id="atlas" role="dialog" aria-label="Harita" hidden>
+  <canvas id="atlasView" aria-label="Yolların, derenin ve yükseltilerin haritası"></canvas>
+  <div id="atlasPick" hidden><b id="atlasPlace"></b><span id="atlasNote"></span><div><button id="atlasGo" type="button">Konuma ışınlan</button><button id="atlasMark" type="button">Hedef işaretle</button></div></div>
+  <div id="atlasZoom" role="group" aria-label="Yakınlık"><button id="atlasIn" type="button" aria-label="Yakınlaş">+</button><button id="atlasOut" type="button" aria-label="Uzaklaş">−</button><button id="atlasMe" type="button">Araca git</button><button id="atlasAll" type="button">Tümü</button></div>
+  <div id="atlasBar"><ul><li><i style="background:#fff6dd"></i>Ana tur</li><li><i style="background:#ffd9a0"></i>Tali yol</li><li><i style="background:#4f9cc4"></i>Dere</li><li><i class="box" style="background:#5c7c4e"></i>Orman</li><li><i class="box" style="background:#bcb284"></i>Bozkır</li><li><i class="dot"></i>Seyir yeri</li></ul><p>Yolda bir noktaya tıkla. Sürükle, tekerlekle yakınlaş.</p><button id="atlasUnmark" type="button" hidden>Hedefi kaldır</button><button id="atlasClose" type="button">Kapat (M)</button></div>
+</div>
+
+<div id="menu">
+  <div>
+    <h1 id="title">Altın Saat: Sahil Geçidi</h1>
+    <p id="intro">Sahilden dağ geçidine çıkan kapalı bir parkur; Dere, Zirve ve Kıyı yolları kavşaklardan ayrılır. Turu tamamla ya da haritadan bir yer seçip keşfe çık.</p>
+    <button id="go" type="button" disabled>Yükleniyor…</button>
+    <dl id="keys">
+      <div><dt>WASD / Oklar</dt><dd>Sürüş</dd></div>
+      <div><dt>Space</dt><dd>El freni</dd></div>
+      <div><dt>R</dt><dd>Yola dön</dd></div>
+      <div><dt>C</dt><dd>Kamera</dd></div>
+      <div><dt>G</dt><dd>Garaj, duraklat</dd></div>
+      <div><dt>1 2 3</dt><dd>Sürüş modu</dd></div>
+      <div><dt>P</dt><dd>Kaplama</dd></div>
+      <div><dt>N</dt><dd>Radar / tüm yollar</dd></div>
+      <div><dt>L</dt><dd>Farlar</dd></div>
+      <div><dt>H</dt><dd>Hava</dd></div>
+      <div><dt>T</dt><dd>Saat</dd></div>
+      <div><dt>M</dt><dd>Harita</dd></div>
+      <div><dt>V</dt><dd>Ses</dd></div>
+    </dl>
+  </div>
+  <div id="panel" hidden>
+    <section><h2>Sürüş modu</h2><div id="modes" role="radiogroup" aria-label="Sürüş modu"></div><p id="modeNote"></p></section>
+    <section><h2>Kaplama <span id="paintName"></span></h2><div id="paints" role="radiogroup" aria-label="Kaplama"></div></section>
+    <section><h2>Araç modeli <span id="glbName">Ferrari F40</span></h2><div class="row"><button id="glbPick" type="button">GLB Yükle</button><button id="glbFlip" type="button" hidden>Yönü çevir</button><button id="glbStock" type="button" hidden>F40'a dön</button></div><input id="glb" type="file" accept=".glb,model/gltf-binary" hidden><p id="glbNote" role="status"></p></section>
+    <section><h2><label for="ride">Süspansiyon yüksekliği</label> <span id="rideVal"></span></h2><input id="ride" type="range" min="-40" max="50" step="5" value="0"><div class="ends"><span>Alçak</span><span>Yüksek</span></div></section>
+    <section><label class="check">Ses <input id="sound" type="checkbox" checked></label></section>
+    <section><h2>En iyi tur, <span id="recMode" style="margin-right:auto"></span> <b id="recLap"></b></h2><p id="recSec"></p></section>
+  </div>
+</div>
+
+<div id="drop" aria-hidden="true"><b>GLB dosyasını bırak</b></div>
+
+<script type="module">
+// Modüller burada yüklenir. Güncellemeden sonra önbellekte eski modül kaldıysa hepsi tazelenip sayfa bir kez yenilenir; olmazsa gerçek neden yazılır.
+const FLAG = 'altinSaat.tazele', flag = v => { try { if (v === undefined) return sessionStorage.getItem(FLAG); if (v) sessionStorage.setItem(FLAG, v); else sessionStorage.removeItem(FLAG); } catch { return 'yok'; } };
+async function refresh() {
+  const base = new URL('.', location.href).href, files = new Set(performance.getEntriesByType('resource').map(r => r.name).filter(u => u.startsWith(base) && /\.(js|css)(\?|$)/.test(u)));
+  files.add(base + 'js/main.js'); await Promise.all([...files].map(u => fetch(u, { cache: 'reload' }))); location.reload();
+}
+/** Bağlı dosyaları tek tek dener, yüklenemeyenlerin adını döndürür (ör. reklam engelleyicinin durdurdukları). */
+async function missing() {
+  const bad = [], seen = new Set(), visit = async u => { if (seen.has(u)) return; seen.add(u); try { const r = await fetch(u); if (!r.ok) throw 0; if (/\/js\/[^/]+$/.test(u)) await Promise.all([...(await r.text()).matchAll(/from '(\.\/[^']+)'/g)].map(m => visit(new URL(m[1], u).href))); } catch { bad.push(u.split('/').pop()); } };
+  await visit(new URL('js/main.js', location.href).href); await visit('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js'); return bad;
+}
+import('./js/main.js').then(() => flag(null), async err => {
+  console.error(err); const why = String(err?.message || err), gl = /webgl/i.test(why), file = location.protocol === 'file:';
+  if (!gl && !file && !flag()) { flag('1'); if (flag() === '1') try { return await refresh(); } catch { /* tazelenemedi: nedeni göster */ } }
+  flag(null); const go = document.getElementById('go'), b = go.cloneNode(); b.textContent = 'Yeniden dene'; b.disabled = false; b.addEventListener('click', () => refresh().catch(() => location.reload())); go.replaceWith(b);
+  document.getElementById('intro').textContent = file ? 'Modüller dosyaya çift tıklayarak açılamaz. Klasördeki baslat.bat dosyasını çalıştır; oyun tarayıcıda kendiliğinden açılır.'
+    : gl ? 'Tarayıcı WebGL 2 açamadı. Diğer 3B sekmeleri kapat, tarayıcıyı tamamen kapatıp yeniden aç. Sürerse ayarlardan donanım hızlandırmayı aç.'
+    : `Oyun açılamadı: ${why.slice(0, 220)}`;
+  if (!file && !gl) { const bad = await missing(); if (bad.length) document.getElementById('intro').textContent = `Şu dosyalar yüklenemedi: ${bad.join(', ')}. Reklam engelleyici açıksa bu site için kapat, internet bağlantısını ve sunucu penceresinin açık olduğunu denetle.`; }
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+/* Renderer, sahne, kamera ve saate/havaya göre değişen ortak atmosfer verisi (pus gölgelendiricisi dahil). */
+import * as THREE from 'three';
+import { $ } from './utils.js';
+
+export const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' });
+renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.18;   // AgX: parlak renkler neonlaşmadan soluklaşır
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+export const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .3, 9000);
+export const uTime = { value: 0 };
+
+/* Atmosfer: bütün malzemelerin paylaştığı tek dizi (atmosphere.js doldurur). Dizi kopyalanmadan bağlanır, bu yüzden bir kez yazmak bütün sahneyi günceller. */
+export const ATMO = new Float32Array(44);
+export const HAZE = /* glsl */`
+  uniform vec4 uAtmo[11];
+  #define aSun uAtmo[0].xyz
+  #define aRain uAtmo[0].w
+  #define aCold uAtmo[1].rgb
+  #define aWet uAtmo[1].w
+  #define aWarm uAtmo[2].rgb
+  #define aLamp uAtmo[2].w
+  #define aGlow uAtmo[3].rgb
+  #define aAmb uAtmo[3].w
+  #define aZen uAtmo[4].rgb
+  #define aCover uAtmo[4].w
+  #define aCloudD uAtmo[5].rgb
+  #define aStars uAtmo[5].w
+  #define aCloudL uAtmo[6].rgb
+  #define aMoonK uAtmo[6].w
+  #define aMoon uAtmo[7].xyz
+  #define aDisc uAtmo[8].rgb
+  #define aHalo uAtmo[9].rgb
+  #define aGround uAtmo[10].rgb
+  /* Yöne bağlı pus: güneş tarafı sıcak, karşısı soğuk. Gökyüzü de aynı işlevi kullandığı için ufukta dikiş oluşmaz. */
+  vec3 hazeCol(vec3 d){
+    vec2 a = normalize(d.xz + 1e-5), s2 = normalize(aSun.xz + 1e-5);
+    float az = dot(a, s2) * .5 + .5, s = max(dot(d, aSun), 0.);
+    return mix(aCold, aWarm, az * az) + aGlow * pow(s, 9.);
+  }`;
+for (const l of Object.values(THREE.ShaderLib)) if (l.uniforms?.fogColor) l.uniforms.uAtmo = { value: ATMO };
+Object.assign(THREE.ShaderChunk, {
+  fog_pars_vertex: `#ifdef USE_FOG\n varying vec3 vFogDir;\n#endif`,
+  fog_vertex: `#ifdef USE_FOG\n vFogDir = mvPosition.xyz * mat3(viewMatrix);\n#endif`,
+  fog_pars_fragment: `#ifdef USE_FOG\n uniform vec3 fogColor; varying vec3 vFogDir;\n uniform float fogDensity;\n${HAZE}\n#endif`,
+  fog_fragment: `#ifdef USE_FOG\n float fogL = length(vFogDir); float fogF = 1. - exp(-fogDensity * fogL - fogDensity * fogDensity * fogL * fogL * .5);
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeCol(vFogDir / fogL), fogF);\n#endif`,
+});
+{ const C = THREE.ShaderChunk;
+  /* Menzili ya da konisi dışında kalan nokta ve spot ışıklar hesaplanmaz: gündüz sönük lambaların maliyeti kalmaz. */
+  C.lights_fragment_begin = C.lights_fragment_begin.replaceAll('RE_Direct( directLight', 'if ( directLight.visible ) RE_Direct( directLight');
+  /* Spot ışıkların gölgesi ve dokusu yoktur: açılmış kopyalar yerine tek döngü, derleme kısalır. */
+  { const a = C.lights_fragment_begin.indexOf('#if ( NUM_SPOT_LIGHTS > 0 )'), b = C.lights_fragment_begin.indexOf('#if ( NUM_DIR_LIGHTS > 0 )');
+    C.lights_fragment_begin = C.lights_fragment_begin.slice(0, a) + `#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )
+      for ( int i = 0; i < NUM_SPOT_LIGHTS; i ++ ) { SpotLight spotLight = spotLights[ i ]; getSpotLightInfo( spotLight, geometryPosition, directLight ); if ( directLight.visible ) RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
+    #endif\n` + C.lights_fragment_begin.slice(b); }
+  C.opaque_fragment += '\ngl_FragColor.rgb = min( gl_FragColor.rgb, vec3( 400. ) );\n';                                   // yarım hassasiyetli hedefi taşıran parlama bloom'u bozmasın
+  /* Yağmurda bütün çevre koyulaşır ve parlar. Kendi ıslaklığını hesaplayan ya da ıslanmayan malzemeler DRY tanımlar. */
+  C.metalnessmap_fragment += '\n#if defined( USE_FOG ) && !defined( DRY )\n diffuseColor.rgb *= 1. - .30 * aWet; roughnessFactor *= 1. - .38 * aWet;\n#endif\n'; }
+/** Malzemeyi genel ıslanmanın dışında tutar (ilk derlemeden önce çağrılır). */
+export const keepDry = m => { m.defines = { ...m.defines, DRY: '' }; return m; };
+/** Hava ve saatle ayarlanan malzemeler: unlit = ışık almayanlar (ortam parlaklığıyla çarpılır), decals = ıslanınca silinen yol lekeleri, reflectors = [malzeme, gündüz gücü]. */
+export const reactive = { unlit: [], decals: [], reflectors: [] };
+scene.fog = new THREE.FogExp2(0xb0a898, .00070);
+/** Ağ oluşturup sahneye ekler. */
+export const addMesh = (geo, mat, cast = false, receive = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = receive; scene.add(m); return m; };
