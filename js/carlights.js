@@ -7,12 +7,12 @@ import { DETAIL_LAYER } from './reflections.js';
 
 /** Açık konumdaki far lambalarının gövdeye göre yerleri (modelden ölçülür). */
 function headPositions({ pods, head, group: body }) {
-  return pods.map(p => { const turn = p.rotation.x, box = new THREE.Box3(), c = new THREE.Vector3(); p.rotation.x = .46; body.parent.parent.updateMatrixWorld(true); p.traverse(o => { if (o.isMesh && o.material === head) box.union(new THREE.Box3().setFromObject(o)); });
+  return pods.map(p => { const turn = p.rotation.x, box = new THREE.Box3(), c = new THREE.Vector3(); p.rotation.x = p.userData.open || .46; body.parent.parent.updateMatrixWorld(true); p.traverse(o => { if (o.isMesh && o.material === head) box.union(new THREE.Box3().setFromObject(o)); });
     box.getCenter(c); c.z = box.min.z; body.parent.worldToLocal(c); p.rotation.x = turn; return [c.x, c.y, c.z - .02]; });
 }
 
 export function createCarLights(carView) {
-  const { beam, glow, tail, head } = carView.lamps, f40 = carView.fleet.f40, first = f40; f40.headAt = headPositions({ ...f40, head }); const uH = { value: 900 };
+  const { beam, glow, tail, head } = carView.lamps, first = carView.fleet.f40; for (const c of Object.values(carView.fleet)) c.headAt ||= headPositions({ ...c, head }); const uH = { value: 900 };
   /* Haleler */
   const g = new THREE.BufferGeometry(), aK = new THREE.Float32BufferAttribute(new Float32Array(4), 1); g.setAttribute('position', new THREE.Float32BufferAttribute([...first.tailAt, ...first.headAt].flat(), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute([1, .05, .02, 1, .05, .02, 1, .86, .66, 1, .86, .66], 3)); g.setAttribute('aK', aK); g.setAttribute('aDir', new THREE.Float32BufferAttribute([1, 1, -1, -1], 1));
   const halo = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uH, uRain: { value: 0 } },

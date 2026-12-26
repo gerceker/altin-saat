@@ -12,15 +12,15 @@ const NAMES = ['Deniz', 'Ekin', 'Umut', 'Derya', 'Toprak', 'Ege', 'Duru', 'Evren
 export const LIVERIES = [['Giallo Modena', '#f2c21a', 0xd9a400, .05], ['Blu Corsa', '#3f7fe0', 0x0b3f9c, .45], ['Bianco Avus', '#f4f4ee', 0xcfcfc8, .05], ['Verde', '#35a869', 0x0a5a30, .40], ['Nero', '#5b6068', 0x0a0b0d, .35], ['Arancio', '#ff8a2b', 0xc94a04, .25], ['Argento', '#b9c2cc', 0x8d949b, .80], ['Viola', '#a06be0', 0x35145c, .50], ['Azzurro', '#6fd0ec', 0x3b93b4, .30]];
 /** Izgara: k. sıradaki aracın çizgiden uzaklığı (m) ve yanı. */
 export const gridSlot = k => ({ back: 9 + k * 7.5, side: k & 1 ? 1 : -1 });
-const LEN = 4.75, SIDE = 2.12;                       // iki aracın birbirine en çok yaklaşabildiği boy ve en
+const LEN = 4.75, SIDE = 2.12;                       // iki aracın birbirine en çok yaklaşabildiği boy (uzun araçta kendi boyu) ve en
 const K0 = c => c.kind.lim.mu * 9.81;                 // düz yolda tutunma ivmesi (m/sn²)
 const q = {}, ob = { hx: 1, hz: 2.3, r: 2.6 };
 
 export class Field {
-  /** @param T parkur; count: rakip sayısı; level: zorluk 1–5 */
-  constructor(T, count, seed = 1, level = 3) {
+  /** @param T parkur; count: rakip sayısı; level: zorluk 1–5; player: oyuncunun aracı. Rakipler aynı sınıftandır (klass): F40 ve SF90 birbirine denk, RX-7 ile Charger yalnızca kendi türüyle yarışır. */
+  constructor(T, count, seed = 1, level = 3, player = 'f40') {
     const r = this.rand = rng(seed * 7919 + 13), D = this.D = difficulty(level), paints = LIVERIES.map((_, i) => i), names = NAMES.slice(); for (const l of [paints, names]) for (let i = l.length - 1; i > 0; i--) { const j = floor(r() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
-    this.T = T; this.wet = -1; this.kinds = Object.values(CARS).map(spec => ({ spec, lim: carLimits(spec) })); const { apex } = D; this.bend = T.kl.map((k, i) => lerp(T.curv[i], k, apex));      // sürülen çizginin eğriliği
+    this.T = T; this.wet = -1; this.kinds = Object.values(CARS).filter(c => !c.off && c.klass === CARS[player].klass).map(spec => ({ spec, lim: carLimits(spec) })); this.len = max(LEN, ...this.kinds.map(k => k.spec.box[1] + k.spec.box[2])); const { apex } = D; this.bend = T.kl.map((k, i) => lerp(T.curv[i], k, apex));      // sürülen çizginin eğriliği
     this.cars = Array.from({ length: count }, (_, k) => { const slot = gridSlot(k), kind = this.kinds[(k + (seed & 1)) % this.kinds.length], i = T.at(-Math.round(slot.back / T.ds));
       return { k, name: names[k], paint: paints[k], kind, spec: kind.spec, pace: 1 - D.spread * (count > 1 ? k / (count - 1) : .4) - r() * .015, bias: (r() - .5) * (1.7 - D.apex), delay: .12 + r() * .35,       // öndekiler daha hızlıdır, oyuncu arkadan başlar
         dist: -slot.back, o: slot.side * min(2.1, (slot.side > 0 ? T.wR : T.wL)[i] - WIDE), ov: 0, v: 0, side: 0, stuck: 0, shove: 0, gas: 1, cut: 0, held: 0, think: 0, daze: 0, was: 0, slip: 0, slipT: 0, errIn: this.nextErr(r), guard: 0, guardO: 0, brake: false, thr: 0, twist: 0, twistV: 0, steer: 0, spin: 0, lean: 0, dive: 0, rpm: 1000, gear: 1, x: 0, y: 0, z: 0, yaw: T.yaw[i], gp: 0, gr: 0, i, near: true, hit: 0 }; });
@@ -40,7 +40,7 @@ export class Field {
   /** Savunma: arkadaki yaklaşırken onun tarafına tek bir hamle. Yan yana gelmişse kapı kapatılmaz. */
   defend(c, line, me, gap, dt) {
     const { D } = this; c.guard -= dt; if (c.guard > 0) return c.guardO; if (c.guard > -4) return 0; c.guardO = 0;
-    const see = o => { const d = gap(c.dist, o.dist); if (o !== c && d > LEN + 2 && d < 20 && o.v > c.v - .5 && abs(o.o - line) > 1 && abs(o.o - line) < 5) { c.guard = 2.2; c.guardO = clamp((o.o - line) * D.defend, -2.2, 2.2); } }; for (const o of this.cars) see(o); if (me) see(me); return c.guardO;
+    const see = o => { const d = gap(c.dist, o.dist); if (o !== c && d > this.len + 2 && d < 20 && o.v > c.v - .5 && abs(o.o - line) > 1 && abs(o.o - line) < 5) { c.guard = 2.2; c.guardO = clamp((o.o - line) * D.defend, -2.2, 2.2); } }; for (const o of this.cars) see(o); if (me) see(me); return c.guardO;
   }
 
   /** @param me oyuncunun durumu { dist, o, v, x, z }; run: yarış başladı mı; time: başlangıçtan beri geçen süre */
@@ -64,10 +64,10 @@ export class Field {
         const opt = [-1, 1].map(s => { const x = ahead.o + s * 2.65; return { s, x, ok: x >= lo - .05 && x <= hi + .05 && !taken(x), cost: abs(x - c.o) + abs(x - line) * .5 - (c.side === s ? 1.2 : 0) + queue(x) }; }).filter(p => p.ok).sort((a, b) => a.cost - b.cost)[0];
         /* Karar: acemi bir süre tereddüt eder ve sert virajda geçmeye kalkışmaz; başlanmış geçiş sürdürülür */
         c.think += dt; const go = opt && (c.side || ahead.v < 8 || c.think > D.commit && abs(k0) < D.dare); if (go) { want = opt.x; c.side = opt.s; } else c.side = 0;
-        if (abs(ahead.o - c.o) < SIDE || !go) cap = max(ahead.v + (ad - LEN - 1.6 - (go ? 0 : D.follow * smooth(4, 20, c.v))) * (go ? 1.7 : 1.1), 0);
+        if (abs(ahead.o - c.o) < SIDE || !go) cap = max(ahead.v + (ad - this.len - 1.6 - (go ? 0 : D.follow * smooth(4, 20, c.v))) * (go ? 1.7 : 1.1), 0);
       } else { c.side = 0; c.think = max(0, c.think - dt * 2); }
       /* Yan yana giderken aradaki pay korunur */
-      const beside = o => { const d = gap(o.dist, c.dist); if (abs(d) > LEN + .8 || abs(o.o - c.o) > 4) return; if (c.o < o.o) want = min(want, o.o - 2.45); else want = max(want, o.o + 2.45); };
+      const beside = o => { const d = gap(o.dist, c.dist); if (abs(d) > this.len + .8 || abs(o.o - c.o) > 4) return; if (c.o < o.o) want = min(want, o.o - 2.45); else want = max(want, o.o + 2.45); };
       for (const o of cars) if (o !== c) beside(o); if (me) beside(me);
       want = fit(want); const reach = min(.5 + c.v * .085, 4.2); c.ov = damp(c.ov, clamp((want - c.o) * (c.daze ? .8 : 1.9), -reach, reach) + (abs(want - line) < 1 ? (T.line[j] - T.line[i]) * D.apex / T.ds * c.v * .95 * pull : 0), 7, dt); c.o += c.ov * dt;
       if (c.o < lo) { c.o = lo; c.ov = max(c.ov, 0); } else if (c.o > hi) { c.o = hi; c.ov = min(c.ov, 0); }
@@ -101,7 +101,7 @@ export class Field {
 
   /** Rakipler birbirinin içine giremez: boylamasına ya da yanlamasına, hangisi azsa o yönde ayrılırlar. */
   separate() {
-    const { T, cars } = this, L = T.length; for (let n = 0; n < 3; n++) for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) { const A = cars[a], B = cars[b], d = mod(B.dist - A.dist + L / 2, L) - L / 2, e = B.o - A.o, pl = LEN - abs(d), pw = SIDE - abs(e); if (pl <= 0 || pw <= 0) continue; const soft = p => min(p, .09);                    // derin girişte bile kare başına birkaç santim: araç sıçramaz
+    const { T, cars } = this, L = T.length; for (let n = 0; n < 3; n++) for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) { const A = cars[a], B = cars[b], d = mod(B.dist - A.dist + L / 2, L) - L / 2, e = B.o - A.o, pl = this.len - abs(d), pw = SIDE - abs(e); if (pl <= 0 || pw <= 0) continue; const soft = p => min(p, .09);                    // derin girişte bile kare başına birkaç santim: araç sıçramaz
        
         if (pw < pl) { const s = e >= 0 ? 1 : -1, hitV = (A.ov - B.ov) * s; A.o -= s * soft(pw / 2); B.o += s * soft(pw / 2); if (hitV > 0) { A.ov -= s * hitV * .6; B.ov += s * hitV * .6; if (hitV > 1) { A.hit = B.hit = hitV; } } for (const c of [A, B]) { const lo = -T.wL[c.i] + WIDE - .2, hi = T.wR[c.i] - WIDE + .2; c.o = clamp(c.o, min(lo, 0), max(hi, 0)); } }
         else { const [F, R] = d >= 0 ? [B, A] : [A, B]; F.dist += soft(pl * .35); R.dist -= soft(pl * .65); const dv = R.v - F.v; if (dv > 0) { R.v -= dv * .7; F.v += dv * .3; if (dv > 1.5) R.hit = F.hit = dv; } } }

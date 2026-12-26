@@ -36,6 +36,7 @@ const tyreCurve = (x, C, tanPeak) => sin(C * Math.atan(tanPeak * x));
 
 export class Car {
   constructor() {
+    this.wet = 0;                                              // yoldaki su 0–1; yalnızca P.wet tanımlı araçların tutunmasını düşürür
     // Teker sırası: ön-sol, ön-sağ, arka-sol, arka-sağ (x = sağa, f = öne)
     this.wheels = [1, 1, 0, 0].map(front =>
       ({ x: 0, f: 0, front: front > 0, water: 0, w: 0, spin: 0, slide: 0, rho: 0, kappa: 0, px: 0, pz: 0, py: 0, surf: 0, q: {} }));
@@ -144,7 +145,7 @@ export class Car {
       rough += w.surf === 2 ? .25 : w.surf === 1 ? .16 : 0;
 
       const share = w.front ? .56 : .44, load = max(80, (w.front ? axleF : axleR) / 2 - sign(w.x) * dLat * share);
-      const mu = (w.front ? M.muF : M.muR) * clamp(1 - P.loadSens * (load / 3400 - 1), .7, 1.12);   // yük arttıkça katsayı düşer: yük transferi toplam tutunmayı azaltır
+      const mu = (w.front ? M.muF : M.muR) * (P.wet ? 1 - this.wet * P.wet[w.front ? 0 : 1] : 1) * clamp(1 - P.loadSens * (load / 3400 - 1), .7, 1.12);   // yük arttıkça katsayı düşer: yük transferi toplam tutunmayı azaltır
       const D = load * grip * mu;
 
       // Temas noktasının hızı → teker eksenleri
@@ -254,7 +255,7 @@ export function autopilot(car, road = track, way = 1) {
   const own = car.q.road === road ? car.q : road.query(car.x, car.z, -1, aq), i0 = own.i, v = car.speed, t = road.idx(own.s + way * (9 + v * .5)), lane = laneAt(road, t, way);
   const dir = wrapPi(atan2(-(road.px[t] - road.tz[t] * lane - car.x), -(road.pz[t] + road.tx[t] * lane - car.z)) - car.yaw);
   let vt = 70;
-  for (let d = 0; d < 220; d += 8) { const k = abs(road.curv[road.at(i0 + way * Math.round(d / road.ds))]); vt = min(vt, sqrt(6.3 * car.mode.muR / (k + 1e-4) + 2 * 6.5 * d)); }
+  for (let d = 0; d < 220; d += 8) { const k = abs(road.curv[road.at(i0 + way * Math.round(d / road.ds))]); vt = min(vt, sqrt(6.3 * car.mode.muR * (car.P.wet ? 1 - car.wet * car.P.wet[1] : 1) / (k + 1e-4) + 2 * 6.5 * d)); }
   const sliding = v > 5 && abs(atan2(car.vr, abs(car.vf))) > .10;
   return { up: v < vt ? (sliding ? .25 : 1) : 0, down: v > vt + 1 ? clamp((v - vt) / 5, 0, 1) : 0, steer: clamp(dir * 3.4 - car.yawRate * .12, -1, 1), hb: 0 };
 }

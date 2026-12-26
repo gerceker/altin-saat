@@ -79,10 +79,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2b3240; col
 #panel { width: 372px; flex: none; padding: 20px 22px; background: var(--glass); border-radius: 6px; } #panel[hidden] { display: none; }
 #panel section + section { margin-top: 18px; } #panel h2 { display: flex; justify-content: space-between; gap: 12px; margin: 0 0 8px; font-size: 16px; font-weight: 600; } #panel h2 span { font-weight: 500; color: var(--dim); } #panel p { margin: 8px 0 0; font-size: 14px; color: var(--dim); min-height: 2.8em; }
 #panel input[type=radio] { position: absolute; opacity: 0; } label.car, label.mode, label.paint { position: relative; cursor: pointer; flex: 1; }
-#cars, #modes, #paints { display: flex; gap: 8px; }
+#cars, #modes, #paints { display: flex; gap: 8px; } #cars { display: grid; grid-template-columns: 1fr 1fr; }
 .car span, .mode span { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; background: rgba(255,255,255,.12); border-radius: 4px; font-weight: 600; } .car:hover span, .mode:hover span { background: rgba(255,255,255,.22); } .car input:checked + span, .mode input:checked + span { background: #fff; color: #10131c; } kbd { font: inherit; font-size: 13px; opacity: .6; }
 .paint span { display: block; height: 46px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); } .paint input:checked + span { box-shadow: 0 0 0 2px #151b2b, 0 0 0 5px #fff; }
-.car span { padding: 0 6px; text-align: center; line-height: 1.15; }
+label.paint[hidden] { display: none; } #credit { display: block; margin-top: 4px; font-size: 13px; color: inherit; opacity: .75; } #credit[hidden] { display: none; }
+.car input:disabled + span { opacity: .4; cursor: not-allowed; } .car span { padding: 0 6px; text-align: center; line-height: 1.15; }
 #ride { width: 100%; height: 32px; margin: 0; accent-color: #fff; cursor: pointer; } .ends { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim); }
 .row { display: flex; gap: 8px; } .row button { flex: 1; font: inherit; font-weight: 600; min-height: 44px; padding: 0 10px; color: var(--ink); background: rgba(255,255,255,.12); border: 0; border-radius: 4px; cursor: pointer; } .row button:hover { background: rgba(255,255,255,.22); } .row button:disabled { opacity: .6; cursor: progress; } .row button[hidden] { display: none; }
 #glbName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #glbNote:empty { display: none; } #glbNote { min-height: 0 !important; }

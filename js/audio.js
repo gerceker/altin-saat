@@ -9,6 +9,11 @@ function wave(ctx, n, amp, seed) {
   return ctx.createPeriodicWave(re, im);
 }
 const firing = k => k % 8 === 0 ? 1 : k % 4 === 0 ? .42 : k % 2 === 0 ? .10 : .045;    // ateşleme sırası ve ara düzenler
+/** İki rotorlu Wankel: eksantrik mil devrinde iki ateşleme (çevrimin 4. harmoniği). Sübap olmadığı için egzoz darbesi keskindir: üst düzenler güçlü, ses ince ve vızıltılı. */
+const rotary = k => k % 4 === 0 ? 1 : k % 2 === 0 ? .30 : .13;
+
+/** Çapraz krankli büyük Amerikan V8'i: iki egzoz hattına düzensiz dağılan ateşleme, yarım düzenleri güçlendirir (homurtu). */
+const muscle = k => k % 8 === 0 ? 1 : k % 4 === 0 ? .72 : k % 2 === 0 ? .30 : .16;
 
 export class GameAudio {
   constructor(muted = false) { this.muted = muted; this.ctx = null; this.rain = this.wet = this.near = 0; this.rival = null; }
@@ -34,6 +39,7 @@ export class GameAudio {
     this.onLoad = gain(0, shaper); this.offLoad = gain(.6, shaper);
     const osc = (w, to, detune) => { const o = c.createOscillator(); o.setPeriodicWave(w); o.detune.value = detune; o.frequency.value = 8; o.connect(to); o.start(); return o; };
     const bright = wave(c, 64, k => firing(k) / (k / 8 + .35) ** .55, 3), dull = wave(c, 32, k => firing(k) / (k / 8 + .3) ** 1.5, 9);
+    this.waves = { v8: [bright, dull], rotary: [wave(c, 64, k => rotary(k) / (k / 4 + .6) ** .42, 5), wave(c, 40, k => rotary(k) / (k / 4 + .4) ** 1.15, 11)], muscle: [wave(c, 64, k => muscle(k) / (k / 8 + .3) ** .85, 13), wave(c, 32, k => muscle(k) / (k / 8 + .3) ** 1.6, 17)] }; this.voice = this.rVoice = 'v8';
     this.oscs = [osc(bright, this.onLoad, 0), osc(bright, this.onLoad, 9), osc(dull, this.offLoad, -4)];
 
     /* Hibrit araçta elektrik motorlarının hızla incelen vınlaması */
@@ -77,13 +83,15 @@ export class GameAudio {
 
     const d = ear?.d ?? 0; set(this.carBus.gain, 1 / (1 + (d / 5) ** 1.35) * smooth(170, 90, d), .06); set(this.carLP.frequency, max(700, 20000 * Math.exp(-d / 14)), .06); if (this.pan.pan) set(this.pan.pan, ear?.pan ?? 0, .06);
 
+    const voice = s.spec?.voice || 'v8', rot = voice === 'rotary' ? 1 : 0; if (voice !== this.voice) { this.voice = voice; const [on, off] = this.waves[voice]; [on, on, off].forEach((w, i) => this.oscs[i].setPeriodicWave(w)); }
+    if (this.rival && (this.rival.voice || 'v8') !== this.rVoice) { this.rVoice = this.rival.voice; this.rOsc.setPeriodicWave(this.waves[this.rVoice][0]); }
     const load = s.shiftT > 0 ? .12 : s.load ?? s.thr, strain = s.strain || 0, over = (1 - s.thr) * smooth(2400, 6000, s.rpm) * smooth(3, 12, s.vf), rev = clamp(s.rpm / (s.P?.redline || 7600), 0, 1.1), f = s.rpm / 120;
     for (const o of this.oscs) set(o.frequency, f, .018);
     set(this.onLoad.gain, .15 + load * .85); set(this.offLoad.gain, .75 - min(load, 1) * .55 + over * .30);                      // over: gaz kesik, motor freni yapıyor
-    set(this.body.gain, 7 + strain * 5, .08); set(this.body.frequency, 120 - strain * 26, .08);                                                // yokuşta zorlanan motor kalınlaşır
-    set(this.engineLP.frequency, 320 + rev * 1700 + load * (700 + rev * 2600));
+    set(this.body.gain, 7 - rot * 3 + strain * 5, .08); set(this.body.frequency, 120 + rot * 95 - strain * 26, .08);                                                // yokuşta zorlanan motor kalınlaşır
+    set(this.engineLP.frequency, 320 + rev * 1700 + load * (700 + rev * 2600) + rot * (260 + rev * 1500));
     set(this.engine.gain, (.13 + load * .15) * (.75 + rev * .45));
-    set(this.intake.b.frequency, clamp(f * 12, 120, 2400)); set(this.intake.g.gain, load * rev * .16);
+    set(this.intake.b.frequency, rot ? 900 + rev * 3300 : clamp(f * 12, 120, 2400), rot ? .16 : .03); set(this.intake.g.gain, load * rev * (rot ? .11 : .16), rot ? .12 : .03);                    // rotary'de turbo ıslığı: devri gecikmeyle izler
 
     { const v = abs(s.vf), on = s.spec?.id === 'sf90' ? 1 : 0; for (const { o, m } of this.volts) set(o.frequency, (170 + v * 33) * m, .04); set(this.volt.gain, on * smooth(.5, 9, v) * (.010 + load * .026) * (1 - .55 * smooth(30, 75, v)), .05); }
     const v = abs(s.vf); set(this.wind.g.gain, smooth(14, 80, v) * .55 + (ear ? .022 + .012 * Math.sin(t * .7) * Math.sin(t * .23) : 0)); set(this.wind.b.frequency, 300 + v * 11);

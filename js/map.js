@@ -17,13 +17,13 @@ export const PLACES = [...viewpoints.map(v => ({ kind: 'view', name: v.name, roa
   (() => { const T = roads[7], i = T.query(1970, 320, -1, {}).i; return { kind: 'city', name: 'Şehir Merkezi', road: T, i, x: T.px[i], y: T.py[i], z: T.pz[i] - 46, lat: 1.75, min: 0 }; })()];
 export const kmText = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1000).toFixed(1).replace('.', ',') + ' km';
 
-let who_ = { short: 'Araba', icon: { w: .46, wing: true } };
+let who_ = { short: 'Araba', icon: { w: .46 } };
 /** Haritadaki ve radardaki araç işaretini seçilen araca uydurur. */
 export const setCarIcon = spec => { who_ = spec; };
-/** Kuşbakışı araba: burnu yukarı. Harita ve radar aynı işareti kullanır. F40 köşeli ve kanatlı, SF90 sivri burunlu, koyu tavanlı ve kanatsızdır. */
+/** Kuşbakışı araba: burnu yukarı. Harita ve radar aynı işareti kullanır. F40 ve RX-7 köşeli, SF90 XX sivri burunlu ve koyu tavanlıdır; Charger uzun ve dardır. */
 export function carIcon(g, h, rim = false) { const w = h * who_.icon.w; g.fillStyle = '#ff5b45'; g.beginPath();
-  if (!who_.icon.wing) { const a = w / 2, b = h / 2; g.moveTo(0, -b); g.bezierCurveTo(a * .75, -b, a * 1.02, -b * .72, a * .98, -b * .40); g.bezierCurveTo(a * .82, -b * .05, a * .86, b * .10, a, b * .42); g.quadraticCurveTo(a, b, a * .72, b); g.lineTo(-a * .72, b); g.quadraticCurveTo(-a, b, -a, b * .42); g.bezierCurveTo(-a * .86, b * .10, -a * .82, -b * .05, -a * .98, -b * .40); g.bezierCurveTo(-a * 1.02, -b * .72, -a * .75, -b, 0, -b); if (rim) g.stroke(); g.fill();
-    g.fillStyle = 'rgba(20,24,34,.92)'; g.beginPath(); g.moveTo(0, -b * .44); g.quadraticCurveTo(a * .62, -b * .40, a * .66, -b * .08); g.lineTo(a * .58, b * .24); g.lineTo(a * .20, b * .30); g.lineTo(a * .15, b * .72); g.lineTo(-a * .15, b * .72); g.lineTo(-a * .20, b * .30); g.lineTo(-a * .58, b * .24); g.lineTo(-a * .66, -b * .08); g.quadraticCurveTo(-a * .62, -b * .40, 0, -b * .44); g.fill(); return; }
+  if (who_.icon.sharp) { const a = w / 2, b = h / 2; g.moveTo(0, -b); g.bezierCurveTo(a * .75, -b, a * 1.02, -b * .72, a * .98, -b * .40); g.bezierCurveTo(a * .82, -b * .05, a * .86, b * .10, a, b * .42); g.quadraticCurveTo(a, b, a * .72, b); g.lineTo(-a * .72, b); g.quadraticCurveTo(-a, b, -a, b * .42); g.bezierCurveTo(-a * .86, b * .10, -a * .82, -b * .05, -a * .98, -b * .40); g.bezierCurveTo(-a * 1.02, -b * .72, -a * .75, -b, 0, -b); if (rim) g.stroke(); g.fill();
+    g.fillStyle = 'rgba(20,24,34,.92)'; g.beginPath(); g.moveTo(0, -b * .44); g.quadraticCurveTo(a * .62, -b * .40, a * .66, -b * .08); g.lineTo(a * .58, b * .24); g.lineTo(a * .20, b * .30); g.lineTo(a * .15, b * .72); g.lineTo(-a * .15, b * .72); g.lineTo(-a * .20, b * .30); g.lineTo(-a * .58, b * .24); g.lineTo(-a * .66, -b * .08); g.quadraticCurveTo(-a * .62, -b * .40, 0, -b * .44); g.fill(); g.fillRect(-a * .9, b * .80, a * 1.8, b * .14); return; }
   g.roundRect(-w / 2, -h / 2, w, h, w * .34); if (rim) g.stroke(); g.fill(); g.fillStyle = 'rgba(20,24,34,.9)'; g.beginPath(); g.moveTo(-w * .36, -h * .10); g.lineTo(w * .36, -h * .10); g.lineTo(w * .28, h * .02); g.lineTo(-w * .28, h * .02); g.closePath(); g.fill(); g.fillRect(-w * .28, h * .20, w * .56, h * .09); }
 /** Yaya: mavi nokta ve baktığı yönü gösteren koni (yukarı). */
 export function walkerIcon(g, r) { g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, r * 3.1, -PI / 2 - .5, -PI / 2 + .5); g.closePath(); g.fillStyle = 'rgba(120,190,255,.55)'; g.fill(); g.beginPath(); g.arc(0, 0, r, 0, 7); g.fillStyle = '#2b7de0'; g.strokeStyle = '#fff'; g.lineWidth = r * .36; g.fill(); g.stroke(); }

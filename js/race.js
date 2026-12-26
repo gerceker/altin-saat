@@ -19,7 +19,7 @@ export function createRace(car, on) {
   const race = { state: 'off', T: null, laps: 2, racers: 6, level: 3, time: 0, me, gate: 0, get rivals() { return field ? field.cars : []; }, get active() { return this.state !== 'off'; }, get field() { return field; },
     start({ route, racers, laps, level }) {
       this.route = route; this.T = getRoute(route); this.racers = racers; this.laps = laps; this.level = level; this.time = 0; this.gate = 0; left = 3.6; ghost = wrong = lost = 0; this.state = 'count'; this.told = 4;
-      field = new Field(this.T, racers - 1, seed++, level); field.setWet(0); for (const r of [me, ...field.cars]) Object.assign(r, { laps: [], best: Infinity, mark: 0, finish: 0, log: log() });
+      field = new Field(this.T, racers - 1, seed++, level, car.spec.id); field.setWet(0); for (const r of [me, ...field.cars]) Object.assign(r, { laps: [], best: Infinity, mark: 0, finish: 0, log: log() });
       const { T } = this, s = gridSlot(racers - 1), i = T.at(-Math.round(s.back / T.ds)), lat = s.side * min(2.1, (s.side > 0 ? T.wR : T.wL)[i] - WIDE); put(i, lat); Object.assign(me, { dist: -s.back, i, o: lat, v: 0 }); prof = null; },
     stop() { this.state = 'off'; field = null; },
     /** Yarış sürerken aracın girdisi: ızgarada beklenir, bitişten sonra otomatik sürücü devralır. null: oyuncu sürer. */

@@ -1,4 +1,4 @@
-/* Rakip araçların görünümü. Garajdaki F40 ve SF90 modelleri yükleme sırasında tek malzemeli, renkleri köşelerinde taşıyan ağlara pişirilir; bütün rakipler örnekleme ile
+/* Rakip araçların görünümü. Garajdaki modeller yükleme sırasında tek malzemeli, renkleri köşelerinde taşıyan ağlara pişirilir; bütün rakipler örnekleme ile
    birkaç çizim çağrısında çizilir. Üç ayrıntı düzeyi vardır: yakın, orta, uzak (tekerlekleri gövdeye katılmış). */
 import * as THREE from 'three';
 import { PI, sin, cos, abs, max, min, hypot, smooth, damp } from './utils.js';
@@ -7,15 +7,15 @@ import { asTexture, pixelCanvas } from './textures.js';
 import { DETAIL_LAYER } from './reflections.js';
 import { LIVERIES } from './rivals.js';
 
-const MAX = 9, KIND = { body: 0, paint: 1, tail: 2, head: 3 }, POD = 4, NEAR = 17, MID = 75, FAR = 1500;
+const MAX = 9, KIND = { body: 0, paint: 1, tail: 2, head: 3 }, POD = 4, HINGES = 2, NEAR = 17, MID = 75, FAR = 1500;
 
 /** Ağları (nesne, dönüşüm) köşe başına malzemeli tek listeye açar. */
-function gather(root, inv, skip, out, M, pods = null) {
+function gather(root, inv, skip, out, M, pods = null, podKind = POD) {
   root.updateWorldMatrix(true, true); root.traverse(o => { if (!o.isMesh || skip(o)) return; const m = o.material, tris = (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3;
     if (Array.isArray(m) || m.alphaMap || m.map && m.transparent && tris <= 2 || m.transparent && m.opacity < .5 && m.color.r > .2) return;                      // amblem, yazı ve renksiz mercekler uzaktan seçilmez
-    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, mat = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), c = m.map && m.transparent ? new THREE.Color(.02, .02, .022) : m.color.clone(); if (m.map && !m.transparent && c.r > .8) c.multiplyScalar(.34);
-    let pod = 0; if (pods) for (let p = o; p; p = p.parent) if (pods.includes(p)) pod = POD;
-    out.push({ p: g.attributes.position, n: g.attributes.normal, mat, nm: new THREE.Matrix3().getNormalMatrix(mat), flip: mat.determinant() < 0, c, rough: m.roughness ?? 1, metal: m.metalness ?? 0, kind: (m.isPaint ? KIND.paint : m === M.tail ? KIND.tail : m === M.head || m === M.led ? KIND.head : 0) + pod, dead: m.isMeshBasicMaterial }); }); return out;
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, mat = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), c = m.map && m.transparent ? new THREE.Color(.02, .02, .022) : m.color.clone(); if (m.map && !m.transparent && c.r > .8) c.multiplyScalar(.34); const flat = m.userData.flat; if (flat) c.set(flat.color);
+    let pod = 0; if (pods) for (let p = o; p; p = p.parent) if (pods.includes(p)) pod = podKind;
+    out.push({ p: g.attributes.position, n: g.attributes.normal, mat, nm: new THREE.Matrix3().getNormalMatrix(mat), flip: mat.determinant() < 0, c, rough: flat?.rough ?? m.roughness ?? 1, metal: flat?.metal ?? m.metalness ?? 0, kind: (m.isPaint ? KIND.paint : m === M.tail || m.userData.lamp === 'tail' ? KIND.tail : m === M.head || m === M.led || m.userData.lamp === 'head' ? KIND.head : 0) + pod, dead: m.isMeshBasicMaterial }); }); return out;
 }
 /** Parçaları tek ağda birleştirir; cell > 0 ise aynı hücreye düşen köşeler toplanır, küçük üçgenler kaybolur. Konum hücreye göre ortaktır, bu yüzden yüzeyler arasında çatlak açılmaz. */
 function weld(parts, cell) {
@@ -28,13 +28,13 @@ function weld(parts, cell) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Int8Array.from(N, x => Math.round(x * 127)), 3, true)); g.setAttribute('color', new THREE.BufferAttribute(Uint16Array.from(C, x => Math.round(min(x, 1) * 65535)), 3, true)); g.setAttribute('aMat', new THREE.Float32BufferAttribute(A, 4)); g.setIndex(I); return g;
 }
 
-/** Bütün rakip ağlarının tek malzemesi. aMat: pürüz, metal, tür (boya, stop, far; +4 açılır far kapağı), ışık alır mı. */
-function rivalMaterial(uPod) {
+/** Bütün rakip ağlarının tek malzemesi. aMat: pürüz, metal, tür (boya, stop, far; +4 ve +8 açılır far kapağı: hangi menteşe), ışık alır mı. */
+function rivalMaterial(uPod, uHinge) {
   const m = keepDry(new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 1, metalness: 1, clearcoat: 1, clearcoatRoughness: .04, side: THREE.DoubleSide }));
-  m.onBeforeCompile = s => { s.uniforms.uPod = uPod;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aMat; attribute vec3 iLamp; varying vec4 vMat; varying vec3 vLamp, vP; uniform vec3 uPod;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nfloat kind = aMat.z > 3.5 ? aMat.z - 4. : aMat.z; vColor.rgb = color.rgb;\n#ifdef USE_INSTANCING_COLOR\n if (abs(kind - 1.) < .5) vColor.rgb = instanceColor.rgb;\n#endif\nvMat = vec4(aMat.xy, kind, aMat.w); if (abs(kind - 1.) < .5) vMat.xy = vec2(.29, iLamp.z); vLamp = iLamp; vP = position;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (aMat.z > 3.5 && uPod.x > .001) { float c = cos(uPod.x), n = sin(uPod.x); vec2 q = transformed.yz - uPod.yz; transformed.yz = uPod.yz + vec2(q.x * c - q.y * n, q.x * n + q.y * c); }');
+  m.onBeforeCompile = s => { s.uniforms.uPod = uPod; s.uniforms.uHinge = uHinge;
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aMat; attribute vec3 iLamp; varying vec4 vMat; varying vec3 vLamp, vP; uniform float uPod; uniform vec3 uHinge[${HINGES}];`)
+      .replace('#include <color_vertex>', '#include <color_vertex>\nfloat kind = mod(aMat.z + .1, 4.) - .1; vColor.rgb = color.rgb;\n#ifdef USE_INSTANCING_COLOR\n if (abs(kind - 1.) < .5) vColor.rgb = instanceColor.rgb;\n#endif\nvMat = vec4(aMat.xy, kind, aMat.w); if (abs(kind - 1.) < .5) vMat.xy = vec2(.29, iLamp.z); vLamp = iLamp; vP = position;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nif (aMat.z > 3.5 && uPod > .001) { vec3 H = aMat.z > 7.5 ? uHinge[1] : uHinge[0]; float c = cos(uPod * H.x), n = sin(uPod * H.x); vec2 q = transformed.yz - H.yz; transformed.yz = H.yz + vec2(q.x * c - q.y * n, q.x * n + q.y * c); }');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vMat; varying vec3 vLamp, vP;')
       .replace('#include <color_fragment>', '#include <color_fragment>\nfloat isPaint = step(abs(vMat.z - 1.), .5); diffuseColor.rgb *= mix(1., mix(.60, 1., smoothstep(.13, .44, vP.y)), isPaint);')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vMat.x;').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vMat.y;')
@@ -52,13 +52,13 @@ function rivalMaterial(uPod) {
 }
 
 export function createRivalView(carView) {
-  const uPod = { value: new THREE.Vector3() }, mat = rivalMaterial(uPod), M = { tail: carView.lamps.tail, head: carView.lamps.head, led: carView.lamps.led }, fleet = {}, all = [], uH = { value: 900 }; carView.mirrors.push(mat);
+  const uPod = { value: 0 }, uHinge = { value: Array.from({ length: HINGES }, () => new THREE.Vector3()) }, mat = rivalMaterial(uPod, uHinge), M = { tail: carView.lamps.tail, head: carView.lamps.head, led: carView.lamps.led }, fleet = {}, hinged = [], all = [], uH = { value: 900 }; carView.mirrors.push(mat);
   const inst = (g, n, cast) => { const o = new THREE.InstancedMesh(g, mat, n); g.setAttribute('iLamp', new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3)); o.setColorAt(0, new THREE.Color(1, 1, 1)); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.frustumCulled = false; o.castShadow = cast; o.receiveShadow = true; o.layers.set(DETAIL_LAYER); o.visible = false; scene.add(o); all.push(o); return o; };
   for (const [id, c] of Object.entries(carView.fleet)) {
-    const still = new Set(); for (const w of c.wheels) w.spin.traverse(o => still.add(o)); const base = c.group.parent; base.updateWorldMatrix(true, true); const inv = base.matrixWorld.clone().invert(), body = gather(c.group, inv, () => false, [], M, c.pods);
+    const still = new Set(); for (const w of c.wheels) w.spin.traverse(o => still.add(o)); const base = c.group.parent; base.updateWorldMatrix(true, true); const inv = base.matrixWorld.clone().invert(), own = c.pods?.length ? hinged.push(id) : 0, body = gather(c.group, inv, () => false, [], M, c.pods, POD * own);
     for (const w of c.wheels) gather(w.pivot, inv, o => still.has(o), body, M);
     const w = c.wheels[1], spin = gather(w.spin, w.spin.updateWorldMatrix(true, false) || w.spin.matrixWorld.clone().invert(), () => false, [], M), rolled = c.wheels.reduce((l, x) => gather(x.spin, inv, () => false, l, M), body.slice());
-    if (c.pods?.length) uPod.value.set(0, c.pods[0].position.y, c.pods[0].position.z);
+    if (own) uHinge.value[own - 1].set(c.pods[0].userData.open || .46, c.pods[0].position.y, c.pods[0].position.z);
     fleet[id] = { wheels: c.wheels.map((x, k) => ({ x: x.pivot.position.x, y: x.R, z: x.pivot.position.z, sx: k & 1 ? 1 : -1, r: x.R / w.R, front: x.f > 0 })), tailAt: c.tailAt, headAt: c.headAt, body: [inst(weld(body, .005), MAX, true), inst(weld(body, .028), MAX, true), inst(weld(rolled, .085), MAX, false)], tyre: [inst(weld(spin, .006), MAX * 4, true), inst(weld(spin, .035), MAX * 4, false)] };
   }
   /* Temas gölgesi, yoldaki far ışığı */
@@ -81,7 +81,7 @@ export function createRivalView(carView) {
   return { uH, hide, meshes: all,
     /** @param cars rakipler; lamps: ortam karanlığı 0–1; wet: yoldaki su */
     update(cars, dt, lamps, wet) {
-      if (!cars.length) { if (shown) hide(); return; } shown = true; const on = lamps > .2 ? 1 : 0; pod = damp(pod, on * .46, 7, dt); uPod.value.x = pod; camera.getWorldDirection(fwd); for (const o of all) o.count = 0; let n = 0, h = 0, s = 0; hC.fill(0); for (let i = 3; i < sV.length; i += 4) sV[i] = 0;
+      if (!cars.length) { if (shown) hide(); return; } shown = true; const on = lamps > .2 ? 1 : 0; pod = damp(pod, on, 7, dt); uPod.value = pod; camera.getWorldDirection(fwd); for (const o of all) o.count = 0; let n = 0, h = 0, s = 0; hC.fill(0); for (let i = 3; i < sV.length; i += 4) sV[i] = 0;
       for (const c of cars) {
         const F = fleet[c.spec.id], dx = c.x - camera.position.x, dy = c.y - camera.position.y, dz = c.z - camera.position.z, d = hypot(dx, dy, dz); c.near = d < 110; const behind = dx * fwd.x + dy * fwd.y + dz * fwd.z < -9, lod = d < NEAR ? 0 : d < MID ? 1 : 2; if (d > FAR || behind) continue;
         root.compose(p.set(c.x, c.y, c.z), qt.setFromEuler(e.set(c.gp, c.yaw, c.gr)), one); tilt.makeRotationFromEuler(e.set(c.dive * .0034, 0, c.lean * -.0036)); m.multiplyMatrices(root, tilt);

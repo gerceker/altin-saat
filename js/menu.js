@@ -1,7 +1,7 @@
 /* Başlangıç ekranı ve garaj: sürüş modu, kaplama, araç modeli (GLB), süspansiyon yüksekliği, ses. Aynı panel sürüş sırasında G ile açılır. */
 import { $ } from './utils.js';
 import { MODES } from './physics.js';
-import { CARS } from './cars.js';
+import { CARS, paintKey } from './cars.js';
 import { PAINTS } from './carBuilder.js';
 import { fmt } from './hud.js';
 import { ROUTES } from './routes.js';
@@ -12,7 +12,7 @@ import { pathOf, routeShape, kmText } from './map.js';
 /** @param on { car(id), mode(id), paint(i), ride(mm), muted(bool), go(), file(File), flip(), stock() } */
 export function createMenu(on) {
   const radio = (name, value, label) => `<label class="${name}"><input type="radio" name="${name}" value="${value}">${label}</label>`;
-  $('cars').innerHTML = Object.values(CARS).map(c => radio('car', c.id, `<span>${c.name}</span>`)).join(''); 
+  $('cars').innerHTML = Object.values(CARS).map(c => radio('car', c.id, `<span>${c.name}</span>`)).join(''); for (const c of Object.values(CARS)) if (c.off) { const e = document.querySelector(`input[name=car][value=${c.id}]`); e.disabled = true; e.parentElement.title = 'Model dosyası yüklenemedi'; }
   $('cars').addEventListener('change', e => on.car(e.target.value));
   $('modes').innerHTML = Object.values(MODES).map((m, i) => radio('mode', m.id, `<span>${m.name}<kbd>${i + 1}</kbd></span>`)).join('');
   $('paints').innerHTML = PAINTS.map((p, i) => radio('paint', i, `<span style="background:${p.swatch}" title="${p.name}"></span><em class="sr">${p.name}</em>`)).join('');
@@ -60,9 +60,9 @@ export function createMenu(on) {
       $('racers').value = s.racers; $('racersVal').textContent = `Sen + ${s.racers - 1} rakip`; $('laps').value = s.laps; $('lapsVal').textContent = `${s.laps} tur, ${kmText(T.length * s.laps)}`; },
     /** Denetimleri ayarlarla eşitler (kısayol tuşlarıyla da değişebilirler). */
     sync(s, record, ideal) {
-      const c = CARS[s.car]; $('carNote').textContent = c.note; document.querySelector(`input[name=car][value=${s.car}]`).checked = true;
-      document.querySelector(`input[name=mode][value=${s.mode}]`).checked = true; document.querySelector(`input[name=paint][value="${s.paint}"]`).checked = true;
-      $('modeNote').textContent = c.modes[s.mode].note; $('paintName').textContent = PAINTS[s.paint].name;
+      const c = CARS[s.car]; $('carNote').textContent = c.note; $('credit').hidden = !c.credit; if (c.credit) { $('credit').textContent = c.credit.text; $('credit').href = c.credit.url; } const paint = s[paintKey(s.car)]; PAINTS.forEach((p, i) => { const e = document.querySelector(`input[name=paint][value="${i}"]`); if (e && p.only) e.parentElement.hidden = p.only !== s.car; }); document.querySelector(`input[name=car][value=${s.car}]`).checked = true;
+      document.querySelector(`input[name=mode][value=${s.mode}]`).checked = true; document.querySelector(`input[name=paint][value="${paint}"]`).checked = true;
+      $('modeNote').textContent = c.modes[s.mode].note; $('paintName').textContent = PAINTS[paint].name;
       $('ride').value = s.ride; $('rideVal').textContent = s.ride === 0 ? 'Standart' : `${s.ride > 0 ? '+' : '−'}${Math.abs(s.ride)} mm`; $('sound').checked = !s.muted;
       $('recMode').textContent = `${c.short} ${MODES[s.mode].name}`; $('recLap').textContent = record.lap ? fmt(record.lap) : 'Henüz yok';
       $('recSec').textContent = record.sectors.some(Boolean) ? record.sectors.map((t, i) => `S${i + 1} ${t ? fmt(t) : '–'}`).join('   ') + (ideal ? `   İdeal ${fmt(ideal)}` : '') : '';
