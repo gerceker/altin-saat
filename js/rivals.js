@@ -17,11 +17,12 @@ const K0 = c => c.kind.lim.mu * 9.81;                 // düz yolda tutunma ivme
 const q = {}, ob = { hx: 1, hz: 2.3, r: 2.6 };
 
 export class Field {
-  /** @param T parkur; count: rakip sayısı; level: zorluk 1–5; player: oyuncunun aracı. Rakipler aynı sınıftandır (klass): F40 ve SF90 birbirine denk, RX-7 ile Charger yalnızca kendi türüyle yarışır. */
-  constructor(T, count, seed = 1, level = 3, player = 'f40') {
+  /** @param T parkur; count: rakip sayısı; level: zorluk 1–5; player: oyuncunun aracı. mix yanlışsa (adil) rakipler aynı sınıftandır (klass): F40 ve SF90 birbirine denk, RX-7 ile Charger yalnızca kendi türüyle yarışır. Doğruysa (karma) garajdaki bütün araçlardan, güce bakmadan rastgele çekilir. */
+  constructor(T, count, seed = 1, level = 3, player = 'f40', mix = false) {
     const r = this.rand = rng(seed * 7919 + 13), D = this.D = difficulty(level), paints = LIVERIES.map((_, i) => i), names = NAMES.slice(); for (const l of [paints, names]) for (let i = l.length - 1; i > 0; i--) { const j = floor(r() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
-    this.T = T; this.wet = -1; this.kinds = Object.values(CARS).filter(c => !c.off && c.klass === CARS[player].klass).map(spec => ({ spec, lim: carLimits(spec) })); this.len = max(LEN, ...this.kinds.map(k => k.spec.box[1] + k.spec.box[2])); const { apex } = D; this.bend = T.kl.map((k, i) => lerp(T.curv[i], k, apex));      // sürülen çizginin eğriliği
-    this.cars = Array.from({ length: count }, (_, k) => { const slot = gridSlot(k), kind = this.kinds[(k + (seed & 1)) % this.kinds.length], i = T.at(-Math.round(slot.back / T.ds));
+    this.T = T; this.wet = -1; this.kinds = Object.values(CARS).filter(c => !c.off && (mix || c.klass === CARS[player].klass)).map(spec => ({ spec, lim: carLimits(spec) })); this.len = max(LEN, ...this.kinds.map(k => k.spec.box[1] + k.spec.box[2])); const { apex } = D; this.bend = T.kl.map((k, i) => lerp(T.curv[i], k, apex));      // sürülen çizginin eğriliği
+    const bag = [], draw = () => { if (!bag.length) bag.push(...this.kinds); return bag.splice(floor(r() * bag.length), 1)[0]; };                    // torbadan çekiliş: sıra rastgele, ama ızgara tek araca yığılmaz
+    this.cars = Array.from({ length: count }, (_, k) => { const slot = gridSlot(k), kind = mix ? draw() : this.kinds[(k + (seed & 1)) % this.kinds.length], i = T.at(-Math.round(slot.back / T.ds));
       return { k, name: names[k], paint: paints[k], kind, spec: kind.spec, pace: 1 - D.spread * (count > 1 ? k / (count - 1) : .4) - r() * .015, bias: (r() - .5) * (1.7 - D.apex), delay: .12 + r() * .35,       // öndekiler daha hızlıdır, oyuncu arkadan başlar
         dist: -slot.back, o: slot.side * min(2.1, (slot.side > 0 ? T.wR : T.wL)[i] - WIDE), ov: 0, v: 0, side: 0, stuck: 0, shove: 0, gas: 1, cut: 0, held: 0, think: 0, daze: 0, was: 0, slip: 0, slipT: 0, errIn: this.nextErr(r), guard: 0, guardO: 0, brake: false, thr: 0, twist: 0, twistV: 0, steer: 0, spin: 0, lean: 0, dive: 0, rpm: 1000, gear: 1, x: 0, y: 0, z: 0, yaw: T.yaw[i], gp: 0, gr: 0, i, near: true, hit: 0 }; });
     this.setWet(0); for (const c of this.cars) this.pose(c, 0, true);

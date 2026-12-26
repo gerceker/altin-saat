@@ -24,7 +24,7 @@ export function createMenu(on) {
   /* Oyun modu ve yarış kurulumu */
   for (const e of document.querySelectorAll('input[name=play]')) e.addEventListener('change', () => on.play(e.value));
   $('routes').innerHTML = ROUTES.map(r => radio('route', r.id, `<span>${r.name}<small>${r.km.toFixed(1).replace('.', ',')} km</small></span>`)).join(''); $('routes').addEventListener('change', e => on.setup({ route: e.target.value }));
-  $('racers').addEventListener('input', e => on.setup({ racers: +e.target.value })); $('laps').addEventListener('input', e => on.setup({ laps: +e.target.value })); $('routeMap').addEventListener('click', on.map);
+  $('racers').addEventListener('input', e => on.setup({ racers: +e.target.value })); $('laps').addEventListener('input', e => on.setup({ laps: +e.target.value })); $('mixes').addEventListener('change', e => on.setup({ mix: e.target.value === '1' })); $('routeMap').addEventListener('click', on.map);
   for (const [id, name] of [['levels', 'level'], ['nextLevels', 'nextLevel']]) { $(id).innerHTML = AI_DIFFICULTY_PROFILES.map(p => `<label class="level"><input type="radio" name="${name}" value="${p.id}"><span>${p.name}<small>${p.tag}</small></span></label>`).join(''); $(id).addEventListener('change', e => on.setup({ level: +e.target.value })); }
   let drawn = ''; const web = roads.map(pathOf);
   /** Parkurun küçük resmi: bütün yollar soluk, tur parlak; başlangıç kırmızı. */
@@ -55,7 +55,7 @@ export function createMenu(on) {
     /** Oyun modu bölümü. racing: süren bir yarış var; same: kurulumu değişmemiş; garage: garajdan bakılıyor. */
     race(s, best, { racing, same, garage }) {
       const on = s.play === 'race', r = ROUTES.find(r => r.id === s.route); document.querySelector(`input[name=play][value=${s.play}]`).checked = true; $('menu').classList.toggle('race', on); $('setup').hidden = !on;
-      if (!$('go').disabled) $('go').textContent = on ? racing && same ? 'Yarışa dön' : 'Yarışı başlat' : garage && !racing ? 'Sürüşe dön' : 'Sürüşe başla'; $('again').hidden = !(on && racing && same); $('quit').hidden = !racing; for (const n of ['level', 'nextLevel']) document.querySelector(`input[name=${n}][value="${s.level}"]`).checked = true; $('levelNote').textContent = difficulty(s.level).note; if (!on) return;
+      if (!$('go').disabled) $('go').textContent = on ? racing && same ? 'Yarışa dön' : 'Yarışı başlat' : garage && !racing ? 'Sürüşe dön' : 'Sürüşe başla'; $('again').hidden = !(on && racing && same); $('quit').hidden = !racing; for (const n of ['level', 'nextLevel']) document.querySelector(`input[name=${n}][value="${s.level}"]`).checked = true; document.querySelector(`input[name=mix][value="${+s.mix}"]`).checked = true; $('levelNote').textContent = difficulty(s.level).note; if (!on) return;
       document.querySelector(`input[name=route][value=${s.route}]`).checked = true; preview(s.route); const { T } = routeShape(s.route); $('routeTitle').textContent = r.title; $('routeNote').textContent = r.note; $('routeBest').textContent = `Tur ${kmText(T.length)}, tırmanış ${Math.round(T.climb)} m. ${best ? `En iyi turun ${fmt(best)}.` : ''}`;
       $('racers').value = s.racers; $('racersVal').textContent = `Sen + ${s.racers - 1} rakip`; $('laps').value = s.laps; $('lapsVal').textContent = `${s.laps} tur, ${kmText(T.length * s.laps)}`; },
     /** Denetimleri ayarlarla eşitler (kısayol tuşlarıyla da değişebilirler). */

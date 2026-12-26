@@ -89,14 +89,14 @@ const race = createRace(car, {
   finish(p) { keepLap(); hud.message(p === 1 ? 'Kazandın' : `${p}. bitirdin`, '', 'record', 2); game.podium = 1.7; },
   wrong() { hud.message('Ters yön', '', 'warn', .4); }, lost() { hud.message('Rotadan çıktın', 'R ile rotaya dön', 'warn', .4); }, hit(v) { audio.burst && audio.ctx && !audio.muted && audio.burst('lowpass', 520, .8, Math.min(.5, v * .05), .16); },
 }), raceHud = createRaceHud(race, { again: () => startRace(), free: () => { endRace(); apply({ play: 'free' }); }, carOf: r => r.me ? car.spec.short : r.spec.short });
-const sameRace = () => race.active && ['route', 'racers', 'laps', 'level'].every(k => race[k] === settings[k]);
+const sameRace = () => race.active && ['route', 'racers', 'laps', 'level', 'mix'].every(k => race[k] === settings[k]);
 /** Bir sonraki sıradakiyle fark, kontrol noktası bildiriminde. */
 function gapText() { const l = race.order(), k = l.indexOf(race.me), A = l[k - 1], B = l[k + 1]; return A ? `${k + 1}. sıradasın, ${A.name} ${race.gap(A, race.me).toFixed(1).replace('.', ',')} sn önde` : B ? `Lidersin, ${B.name} ${race.gap(race.me, B).toFixed(1).replace('.', ',')} sn arkada` : ''; }
 function keepLap() { const r = store.races[race.route], b = race.me.best; if (b < Infinity && (!r.lap || b < r.lap)) { r.lap = b; save(); } }
 /** Yarışı kurar: araçlar ızgaraya, işaretler yola konur; ayarlar menüden gelir. */
 function startRace() {
   if (foot.leave()) seated(); raceHud.show(true); raceHud.results(false); const shape = routeShape(settings.route); hud.radar.race = { path: shape.path, gates: shape.gates, next: 0, rivals: [] }; race.start(settings); raceKit.set(race.T); raceKit.next(0);
-  atlas.setTarget(null); hud.radar.target = null; beacon.at(null); atlas.route(race.route); game.podium = game.wrong = game.away = 0; lap.arm(car.q.s); highlightGate(); rig.set(rig.mode); hud.message(`${race.T.name}: ${race.T.title}`, `${race.racers} yarışçı, ${race.laps} tur, ${levelText(race.level)}`, '', 2.6); input.clear();
+  atlas.setTarget(null); hud.radar.target = null; beacon.at(null); atlas.route(race.route); game.podium = game.wrong = game.away = 0; lap.arm(car.q.s); highlightGate(); rig.set(rig.mode); hud.message(`${race.T.name}: ${race.T.title}`, `${race.racers} yarışçı, ${race.laps} tur, ${levelText(race.level)}${race.mix ? ', karma' : ''}`, '', 2.6); input.clear();
 }
 /** Yarışı kaldırır; oyuncu bulunduğu yerde serbest sürüşe geçer. */
 function endRace() { if (!race.active) return; race.stop(); raceKit.clear(); raceHud.show(false); rivalView.hide(); hud.radar.race = null; audio.rival = null; atlas.route(null); game.podium = 0; game.road = car.q.road; game.away = 0; lap.arm(track.query(car.x, car.z, -1, {}).s); hud.paintProgress(); highlightGate(); if (game.view === 'drive') { rig.set(rig.mode); rig.snap(); document.activeElement?.blur(); } input.clear(); }
