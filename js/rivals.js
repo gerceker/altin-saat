@@ -17,7 +17,7 @@ const K0 = c => c.kind.lim.mu * 9.81;                 // düz yolda tutunma ivme
 const q = {}, ob = { hx: 1, hz: 2.3, r: 2.6 };
 
 export class Field {
-  /** @param T parkur; count: rakip sayısı; level: zorluk 1–5; player: oyuncunun aracı. mix yanlışsa (adil) rakipler aynı sınıftandır (klass): F40 ve SF90 birbirine denk, Viper ile Corvette de öyle; RX-7 ile Charger yalnızca kendi türüyle yarışır. Doğruysa (karma) garajdaki bütün araçlardan, güce bakmadan rastgele çekilir. */
+  /** @param T parkur; count: rakip sayısı; level: zorluk 1–5; player: oyuncunun aracı. mix yanlışsa (adil) rakipler aynı sınıftandır (klass): F40 ve SF90 birbirine denk, Viper, Corvette, 360 Modena ve DB11 bir sınıftır, RX-7 ile RX-8 de öyle; Charger yalnızca kendi türüyle yarışır. Doğruysa (karma) garajdaki bütün araçlardan, güce bakmadan rastgele çekilir. */
   constructor(T, count, seed = 1, level = 3, player = 'f40', mix = false) {
     const r = this.rand = rng(seed * 7919 + 13), D = this.D = difficulty(level), paints = LIVERIES.map((_, i) => i), names = NAMES.slice(); for (const l of [paints, names]) for (let i = l.length - 1; i > 0; i--) { const j = floor(r() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
     this.T = T; this.wet = -1; this.kinds = Object.values(CARS).filter(c => !c.off && (mix || c.klass === CARS[player].klass)).map(spec => ({ spec, lim: carLimits(spec) })); this.len = max(LEN, ...this.kinds.map(k => k.spec.box[1] + k.spec.box[2])); const { apex } = D; this.bend = T.kl.map((k, i) => lerp(T.curv[i], k, apex));      // sürülen çizginin eğriliği

@@ -3,16 +3,11 @@
 import * as THREE from 'three';
 import { abs } from './utils.js';
 import { CHARGER } from './cars.js';
-import { loadCar, buildModelCar, split, islands, peel, follow } from './modelCar.js';
+import { loadCar, buildModelCar, split, islands, peel, keyed, follow } from './modelCar.js';
 
 export const loadCharger = onProgress => loadCar('Dodge Charger R/T', '../sketchfab/1969_dodge_charger_rt.glb', 5.28, onProgress);
 const orange = ([r, g, b]) => abs(r - 196) + abs(g - 64) + abs(b - 24) < 70;
 
-/** Dokunun turuncusu saydamlaştırılmış kopyası: altından oyunun boyası görünür. */
-function keyed(map) {
-  const c = document.createElement('canvas'), { width: w, height: h } = map.image; c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(map.image, 0, 0); const d = g.getImageData(0, 0, w, h); for (let i = 0; i < d.data.length; i += 4) if (orange([d.data[i], d.data[i + 1], d.data[i + 2]])) d.data[i + 3] = 0; g.putImageData(d, 0, 0);
-  const t = map.clone(); t.source = new THREE.Source(c); t.needsUpdate = true; return t;
-}
 export function buildCharger(M, mesh, body, root, model) {
   const doors = [];
   const car = buildModelCar(M, mesh, body, root, model, {
@@ -25,7 +20,7 @@ export function buildCharger(M, mesh, body, root, model) {
       return peel(g, m, orange, 'Material');
     },
     lib: (use, mats) => ({ under: M.paint, glass: use(new THREE.MeshPhysicalMaterial({ color: 0x0c1012, roughness: .04, transparent: true, opacity: .30, depthWrite: false, side: THREE.DoubleSide }), { envMapIntensity: 1.4 }),
-      decal: use(mats.Material.clone(), { map: keyed(mats.Material.map), alphaTest: .5, roughness: .3, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), tailLamp: use(follow(mats['Material.006'].clone(), M.tail, 'tail', 1.4)), revLamp: use(follow(mats['Material.006'].clone(), M.revL, 'rev')), headLamp: use(follow(mats['Material.006'].clone(), M.head, 'head')) }),
+      decal: use(mats.Material.clone(), { map: keyed(mats.Material.map, orange), alphaTest: .5, roughness: .3, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), tailLamp: use(follow(mats['Material.006'].clone(), M.tail, 'tail', 1.4)), revLamp: use(follow(mats['Material.006'].clone(), M.revL, 'rev')), headLamp: use(follow(mats['Material.006'].clone(), M.head, 'head')) }),
     tune(m, n) { if (n === 'Material.005') { m.color.setScalar(2.4); m.envMapIntensity = 1.3; m.roughness = .75; } if (n === 'Material.001') { m.metalness = .55; m.roughness = .22; m.envMapIntensity = 1.2; } if (n === 'Material.007') { m.metalness = .6; m.roughness = .25; } if (n === 'Material.008') m.roughness = .85; },
   });
   /* Farlar ızgara kapaklarının arkasında saklıdır: yanınca kapak üst kenarından geriye doğru açılır */

@@ -1,4 +1,4 @@
-/* Hazır .glb arabalar için ortak araçlar: indirme, görevlere ayırma, malzeme başına birleştirme, teker ekseni. rx7.js, sf90.js, f40glb.js, charger.js, viper.js ve corvette.js kullanır.
+/* Hazır .glb arabalar için ortak araçlar: indirme, görevlere ayırma, malzeme başına birleştirme, teker ekseni. rx7.js, sf90.js, f40glb.js, charger.js, viper.js, corvette.js, modena.js, rx8.js ve db11.js kullanır.
    Ölçek, yön ve zemin glb.js'te bulunur. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -102,11 +102,11 @@ export function lampPair(list, d) {
 }
 
 /** Teker adları olmayan dosyalar için genel kurucu: dört köşe lastiklerden bulunur, lastiğin içinde kalan parçalar o tekere geçer.
-    R: { phys, tyre, spin, cabin (malzeme adı desenleri), role(parça) → görev, { görev: geometri } ya da null, lib(use) → göreve özel malzemeler, tune(malzeme, ad) }. Görev adı M'de varsa oyunun malzemesi (boya, stop, far), yoksa dosyanınki kullanılır. Sonu @ olan görev camla birlikte kokpit kamerasında gizlenir. */
+    R: { phys, tyre, spin, cabin (malzeme adı desenleri), skip (kurulmayacak parçaların adı), column (direksiyon miliyle tek parçaysa simidin derinlik sınırı, m), role(parça) → görev, { görev: geometri } ya da null, lib(use) → göreve özel malzemeler, tune(malzeme, ad) }. Görev adı M'de varsa oyunun malzemesi (boya, stop, far), yoksa dosyanınki kullanılır. Sonu @ olan görev camla birlikte kokpit kamerasında gizlenir. */
 export function buildModelCar(M, mesh, body, root, model, R) {
   const group = new THREE.Group(), cabinGrp = new THREE.Group(), deck = new THREE.Group(), inside = new THREE.Group(), S = new Sets(), box = new THREE.Box3(), own = [], mats = {}, lampGeo = { tail: [], head: [] }; group.add(cabinGrp, deck); body.add(group, inside); inside.visible = false; model.group.updateMatrixWorld(true);
   const inv = model.group.matrixWorld.clone().invert(), parts = [], use = (m, o = {}) => { Object.assign(m, o); if (!own.includes(m)) own.push(m); return m; }, v = new THREE.Vector3(), { phys } = R;
-  model.group.traverse(o => { if (o.isMesh && o.visible) { const g = bake(o, inv); g.computeBoundingBox(); parts.push({ g, m: o.material, name: o.material.name, part: `${o.parent?.name} ${o.name}` }); } });
+  model.group.traverse(o => { if (o.isMesh && o.visible) { const part = `${o.parent?.name} ${o.name}`; if (R.skip?.test(part)) return; const g = bake(o, inv); g.computeBoundingBox(); parts.push({ g, m: o.material, name: o.material.name, part }); } });
 
   /* Dört köşe: lastiklerin kutuları. Aksların ortası fizikteki ortaya gelir. */
   const tyres = parts.filter(p => R.tyre.test(p.name)), all = new THREE.Box3(); tyres.forEach(p => all.union(p.g.boundingBox)); const zm = all.getCenter(new THREE.Vector3()).z, corner = Array.from({ length: 4 }, () => new THREE.Box3()), cornerOf = c => (c.z > zm ? 2 : 0) + (c.x > 0 ? 1 : 0);
@@ -117,7 +117,7 @@ export function buildModelCar(M, mesh, body, root, model, R) {
 
   /* Direksiyon: iç mekânda sürücünün önündeki, simit ölçüsündeki ada ve onun düzleminde duran parçalar */
   const rim = {}, HOLD = new THREE.Box3(), axis = new THREE.Vector3(); let ring = null, best = 0; const inCabin = parts.filter(p => p.g && R.cabin.test(p.name)).map(p => ({ p, I: islands(p.g) }));
-  for (const { p, I } of inCabin) for (const i of I.list) { const w = i.box.max.x - i.box.min.x, h = i.box.max.y - i.box.min.y; if (w > .30 && w < .46 && h > .18 && h < .46 && Math.abs(i.c.x) > .22 && i.c.y > .5 && i.box.max.z - i.box.min.z < .3 && w * h > best) { const e = split(p.g, (_, t) => I.at(t) === i ? 'on' : null).on, a = axleOf(e, new THREE.Vector3(0, .3, 1).normalize()); if (Math.abs(a.z) < .6) continue; best = w * h; ring = i; axis.copy(a); } }
+  for (const { p, I } of inCabin) for (const i of I.list) { const w = i.box.max.x - i.box.min.x, h = i.box.max.y - i.box.min.y; if (w > .30 && w < .46 && h > .18 && h < .46 && Math.abs(i.c.x) > .22 && i.c.y > .5 && i.c.z < zm + .35 && i.box.max.z - i.box.min.z < (R.column || .3) && w * h > best) { const e = split(p.g, (_, t) => I.at(t) === i ? 'on' : null).on, a = axleOf(e, new THREE.Vector3(0, .3, 1).normalize()); if (Math.abs(a.z) < .6) continue; best = w * h; ring = i; axis.copy(a); } }
   if (ring) { HOLD.copy(ring.box).expandByScalar(.02); for (const { p, I } of inCabin) { const c = split(p.g, (_, t) => { const i = I.at(t); return HOLD.containsBox(i.box) && Math.abs(v.copy(i.c).sub(ring.c).dot(axis)) < .07 ? 'rim' : 'rest'; }); p.g = c.rest; if (c.rim) { mats[p.name] ||= p.m; (rim[p.name] ||= []).push(c.rim); } } }
 
   for (const p of parts) { if (!p.g) continue; mats[p.name] ||= p.m; p.g.computeBoundingBox(); box.union(p.g.boundingBox); const r = R.role(p); if (!r) continue; for (const [k, g] of typeof r === 'string' ? [[r, p.g]] : Object.entries(r)) { S.put(k, g); lampGeo[k.replace(/Lamp$/, '')]?.push(g); } }
@@ -136,6 +136,13 @@ export function peel(g, m, isPaint, rest) {
   const read = m.userData.read ||= pixels(m.map), uv = g.attributes.uv, ix = g.index.array, r = split(g, (_, t) => { let n = 0; for (const w of GRID) { let u = 0, v = 0; w.forEach((k, e) => { u += k * uv.getX(ix[t + e]); v += k * uv.getY(ix[t + e]); }); n += isPaint(read(u, v)); } return n === GRID.length ? 'paint' : n ? 'mix' : rest; });
   if (r.mix) { r.decal = r.mix.clone(); if (r.paint) r.under = r.mix; else r.paint = r.mix; delete r.mix; } return r;
 }
+/** Dokunun gövde rengi (isPaint) saydamlaştırılmış kopyası: altından oyunun boyası görünür. */
+export function keyed(map, isPaint) {
+  const c = document.createElement('canvas'), { width: w, height: h } = map.image; c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(map.image, 0, 0); const d = g.getImageData(0, 0, w, h); for (let i = 0; i < d.data.length; i += 4) if (isPaint([d.data[i], d.data[i + 1], d.data[i + 2]])) d.data[i + 3] = 0; g.putImageData(d, 0, 0);
+  const t = map.clone(); t.source = new THREE.Source(c); t.needsUpdate = true; return t;
+}
+/** Gereğinden büyük dokuyu küçültür (ekran kartı belleği). */
+export function shrink(m, size) { const c = document.createElement('canvas'); c.width = c.height = size; c.getContext('2d').drawImage(m.map.image, 0, 0, size, size); const t = m.map.clone(); t.source = new THREE.Source(c); t.needsUpdate = true; m.map = t; }
 /** Araba camı ve lamba kapağı. */
 export const clearGlass = use => { const f = (color, opacity, e) => use(new THREE.MeshPhysicalMaterial({ color, roughness: .04, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }), { envMapIntensity: e }); return { glass: f(0x0b0e10, .36, 1.4), cover: f(0x101316, .10, 1.3) }; };
 /** Işığı oyunun bir lambasını (M.tail, M.head…) izleyen, kendi dokusunu koruyan malzeme. */

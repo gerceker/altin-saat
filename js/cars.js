@@ -38,8 +38,29 @@ export const CORVETTE = {
   gears: [2.66, 1.78, 1.30, 1.00, .74, .50], rev: 2.9, final: 3.42, idle: 850, redline: 7000, maxRpm: 7200, dial: 8000, warn: 6500, upClimb: 6800, downGas: [4000, 4400], downLift: [2800, 3800], shift: [.15, .11],
   torque: curve([[0, 340], [1000, 470], [2500, 560], [4000, 615], [4800, 637], [6300, 570], [7000, 500], [7400, 260]]),
 };
+/** 360 Modena: 3,6 litre atmosferik V8, düz krank, 8500 devir. Tork yukarıda; ortadan motorlu, hafif ve çevik. */
+export const MODENA = {
+  ...PHYS, m: 1390, Iz: 1950, a: 1.46, b: 1.14, tw: 1.64, h: .42, R: .335, Iw: 1.3, loadSens: .15,
+  drag: .425, down: .75, wet: [.05, .12],
+  gears: [3.29, 2.16, 1.61, 1.27, 1.03, .85], rev: 3.1, final: 4.20, idle: 1000, redline: 8500, maxRpm: 8700, dial: 10000, warn: 8000, upClimb: 8250, downGas: [5600, 6000], downLift: [4100, 5300], shift: [.10, .08],
+  torque: curve([[0, 180], [1500, 270], [3000, 325], [4750, 373], [6500, 362], [8000, 342], [8500, 330], [8900, 160]]),
+};
+/** 13B-MSP Renesis: atmosferik iki rotorlu Wankel, 231 bg, 9000 devir. Tork az, ağırlık 50:50; gücü devirde tutmak ister. */
+export const RX8 = {
+  ...PHYS, m: 1365, Iz: 2030, a: 1.35, b: 1.35, tw: 1.50, h: .44, R: .323, Iw: 1.1, loadSens: .15,
+  drag: .455, down: .35, wet: [.05, .12],
+  gears: [3.76, 2.27, 1.65, 1.19, 1.00, .84], rev: 3.4, final: 4.44, idle: 900, redline: 9000, maxRpm: 9200, dial: 10000, warn: 8500, upClimb: 8700, downGas: [6000, 6400], downLift: [4400, 5600], shift: [.15, .11],
+  torque: curve([[0, 95], [1500, 155], [3000, 188], [5500, 211], [7500, 206], [8200, 199], [9000, 168], [9400, 60]]),
+};
+/** 5,2 litre çift turbo V12, 608 bg, 8 ileri otomatik. 1500 devirden sonra düz tork; ağır ve uzun, hızlı virajda oturaklı. */
+export const DB11 = {
+  ...PHYS, m: 1875, Iz: 3000, a: 1.375, b: 1.430, tw: 1.66, h: .45, R: .358, Iw: 1.7, loadSens: .15,
+  drag: .535, down: .70, wet: [.06, .13],
+  gears: [4.71, 3.14, 2.11, 1.67, 1.29, 1.00, .84, .67], rev: 3.3, final: 2.70, idle: 700, redline: 7000, maxRpm: 7200, dial: 8000, warn: 6500, upClimb: 6700, downGas: [3300, 3700], downLift: [2300, 3200], shift: [.09, .08],
+  torque: curve([[0, 380], [1000, 560], [1500, 700], [5000, 700], [6000, 690], [6500, 657], [7000, 500], [7400, 200]]),
+};
 /** Kaplama ayarının adı: dosyadan gelen araçlarınki ayrı tutulur, çünkü modelin kendi rengiyle başlarlar. */
-export const paintKey = car => ({ rx7: 'paintRx7', sf90: 'paintSf90', charger: 'paintCharger', viper: 'paintViper', corvette: 'paintCorvette' })[car] || 'paint';
+export const paintKey = car => car === 'f40' ? 'paint' : 'paint' + car[0].toUpperCase() + car.slice(1);
 /** Rekorlar araç ve moda göre ayrı tutulur; F40'ınkiler eski adlarıyla kalır. */
 export const recordKey = (car, mode) => car === 'f40' ? mode : `${car}-${mode}`;
 const tune = (id, o) => ({ ...MODES[id], tcsFront: .07, ...o });
@@ -68,4 +89,16 @@ export const CARS = {
     modes: { comfort: tune('comfort', { note: 'Arkadan itiş, açık diferansiyel, yumuşak süspansiyon. Yardımlar tam açık.', muF: 1.14, muR: 1.27, front: 0, power: .76, shiftUp: 5600, esp: 5400, pitch: 1.1, roll: 1.1 }), sport: tune('sport', { note: 'Arkadan itiş, kilitli diferansiyel, tam güç. Dengeli; sınırı önceden belli eder.', muF: 1.27, muR: 1.42, front: 0, power: 1.04, shiftUp: 6850, esp: 4000, tcs: .13, pitch: .85, roll: .75 }), drift: tune('drift', { muF: 1.28, muR: 1.02, power: .95, shiftUp: 6900 }) },
     corners: [.94, 2.25, 2.18], box: [1.0, 2.35, 2.28], door: [1.75, -.05], hood: [0, 1.06, -.75], eye: [-.37, 1.03, .32], beam: -2.55, icon: { w: .43 },
     credit: { text: '3D model: “2013 Chevrolet Corvette Z06”, Ddiaz Design (Sketchfab), CC BY 4.0', url: 'https://sketchfab.com/3d-models/2013-chevrolet-corvette-z06-a0a8832577594c13b8626fa9069885d2' } },
+  modena: { id: 'modena', name: 'Ferrari 360 Modena', short: '360 Modena', note: '1999. 3,6 litre atmosferik V8, 400 bg, ortadan motorlu. 8500 devire kadar çığlık atar; çevik ve keskin.', phys: MODENA, stats: { hp: 400, top: 295, t100: 4.4, g: 1.15, slide: .71, drive: 'Arkadan itiş' }, klass: 'gt', voice: 'v8',
+    modes: { comfort: tune('comfort', { note: 'Arkadan itiş, açık diferansiyel, yumuşak süspansiyon. Yardımlar tam açık.', muF: 1.15, muR: 1.27, front: 0, power: .80, shiftUp: 6800, esp: 5400, pitch: 1.05, roll: 1 }), sport: tune('sport', { note: 'Arkadan itiş, kilitli diferansiyel, tam güç. Burnu hızlı döner, devri yüksek tut.', muF: 1.27, muR: 1.40, front: 0, power: .98, shiftUp: 8300, esp: 4200, tcs: .12, pitch: .8, roll: .7 }), drift: tune('drift', { muF: 1.30, muR: 1.02, power: 1.15, shiftUp: 8350 }) },
+    corners: [.95, 2.46, 1.86], box: [1.0, 2.56, 1.97], door: [1.75, -.20], hood: [0, 1.04, -1.05], eye: [-.345, .985, -.10], beam: -2.76, icon: { w: .43 },
+    credit: { text: '3D model: “1999 Ferrari 360 Modena”, Ddiaz Design (Sketchfab), CC BY-NC-SA 4.0', url: 'https://sketchfab.com/3d-models/1999-ferrari-360-modena-ae8192a1699742869c542314f88b3ccc' } },
+  rx8: { id: 'rx8', name: 'Mazda RX-8', short: 'RX-8', note: '2006. Atmosferik iki rotorlu Wankel, 231 bg, 9000 devir. Torku az, dengesi kusursuz.', phys: RX8, stats: { hp: 231, top: 238, t100: 6.3, g: 1.11, slide: .76, drive: 'Arkadan itiş' }, klass: 'sport', voice: 'rotary',
+    modes: { comfort: tune('comfort', { note: 'Arkadan itiş, açık diferansiyel, yumuşak süspansiyon. Yardımlar tam açık.', muF: 1.10, muR: 1.21, front: 0, power: .88, shiftUp: 7200, esp: 5200 }), sport: tune('sport', { note: 'Arkadan itiş, kilitli diferansiyel, tam güç. Hızını virajda koru, düzlükte arama.', muF: 1.23, muR: 1.30, front: 0, power: 1.02, shiftUp: 8750, esp: 4200, tcs: .11, pitch: .95, roll: .9 }), drift: tune('drift', { muF: 1.25, muR: .96, power: 1.55, shiftUp: 8800 }) },
+    corners: [.91, 2.11, 2.17], box: [.97, 2.21, 2.28], door: [1.72, .0], hood: [0, 1.10, -.75], eye: [-.36, 1.08, .20], beam: -2.41, icon: { w: .42 },
+    credit: { text: '3D model: “2006 Mazda RX-8”, Ddiaz Design (Sketchfab), CC BY-NC-SA 4.0', url: 'https://sketchfab.com/3d-models/2006-mazda-rx-8-e8268b3c50e14d85b9e0570ffa4f2bb3' } },
+  db11: { id: 'db11', name: 'Aston Martin DB11', short: 'DB11', note: '5,2 litre çift turbo V12, 608 bg, 8 ileri. Büyük bir gran turismo: ağır, sessizce hızlı, yolda oturaklı.', phys: DB11, stats: { hp: 608, top: 323, t100: 4.1, g: 1.06, slide: .71, drive: 'Arkadan itiş' }, klass: 'gt', voice: 'v12',
+    modes: { comfort: tune('comfort', { note: 'Arkadan itiş, açık diferansiyel, yumuşak süspansiyon. Yardımlar tam açık.', muF: 1.12, muR: 1.26, front: 0, power: .74, shiftUp: 5200, esp: 5800, pitch: 1.3, roll: 1.25 }), sport: tune('sport', { note: 'Arkadan itiş, kilitli diferansiyel, tam güç. Ağırlığını erken frenle, torkuna güven.', muF: 1.26, muR: 1.49, front: 0, power: 1.06, shiftUp: 6700, esp: 4400, tcs: .13, pitch: .95, roll: .85 }), drift: tune('drift', { muF: 1.28, muR: 1.02, power: .95, shiftUp: 6750 }) },
+    corners: [.96, 2.25, 2.35], box: [1.02, 2.35, 2.45], door: [1.80, -.05], hood: [0, 1.12, -.80], eye: [-.38, 1.07, .35], beam: -2.50, icon: { w: .43 },
+    credit: { text: '3D model: “Aston Martin db11”, Black Snow (Sketchfab), CC BY 4.0', url: 'https://sketchfab.com/3d-models/aston-martin-db11-0ce56f01b1ff40b3a4e36bc56873dbc7' } },
 };

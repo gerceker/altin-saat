@@ -18,6 +18,9 @@ export const COLORS = [
   { id: 'hemi', name: 'Hemi Orange', only: 'charger', hex: 0xc64a08, sw: '#d2491a', fin: 'gloss', flake: 0, gloss: .8, mat: { envMapIntensity: 1, metalness: .05, roughness: .26, clearcoat: 1, clearcoatRoughness: .04 } },
   { id: 'viper', name: 'Viper Red', only: 'viper', hex: 0xa30506, sw: '#b3120e', fin: 'gloss', flake: .15, gloss: .9, mat: { envMapIntensity: 1, metalness: .15, roughness: .28, clearcoat: 1, clearcoatRoughness: .035 } },
   { id: 'velocity', name: 'Velocity Yellow', only: 'corvette', hex: 0xd99a00, sw: '#e0a800', fin: 'gloss', flake: .1, gloss: .8, mat: { envMapIntensity: 1, metalness: .05, roughness: .25, clearcoat: 1, clearcoatRoughness: .04 } },
+  { id: 'azzurro', name: 'Azzurro', only: 'modena', hex: 0x54788f, sw: '#6a8ea5', fin: 'gloss', flake: .3, gloss: .8, mat: { envMapIntensity: 1.1, metalness: .3, roughness: .26, clearcoat: 1, clearcoatRoughness: .035 } },
+  { id: 'mica', name: 'Velocity Red', only: 'rx8', hex: 0x7a0608, sw: '#98120f', fin: 'gloss', flake: .3, gloss: .9, mat: { envMapIntensity: 1.1, metalness: .3, roughness: .27, clearcoat: 1, clearcoatRoughness: .035 } },
+  { id: 'kopi', name: 'Modelin kendi altını', only: 'db11', hex: 0x9d8436, sw: '#a88f42', fin: 'gloss', flake: .5, gloss: .9, mat: { envMapIntensity: 1.1, metalness: .55, roughness: .28, clearcoat: 1, clearcoatRoughness: .03 } },
   { id: 'rosso', name: 'Rosso Corsa', hex: 0x8a0001, sw: '#a8180f', fin: 'gloss', flake: .10, gloss: 1, mat: { envMapIntensity: 1, metalness: .25, roughness: .30, clearcoat: 1, clearcoatRoughness: .035 } },
   { id: 'fuoco', name: 'Rosso Fuoco', hex: 0x9c0602, sw: '#c42a18', fin: 'metal', flake: .55, gloss: 1, mat: { envMapIntensity: 1.1, metalness: .62, roughness: .27, clearcoat: 1, clearcoatRoughness: .025 } },
   { id: 'bordo', name: 'Bordo', hex: 0x3f0610, sw: '#571019' },
@@ -64,7 +67,7 @@ export const PATTERNS = [
 ];
 export const ACCENTS = ['beyaz', 'siyah', 'gumus', 'altin', 'rosso', 'papaya', 'sari', 'fistik', 'mavi', 'pembe'];
 
-const byId = (list, id) => list.find(e => e.id === id), STOCK = { rx7: 'model', sf90: 'modelSf90', charger: 'hemi', viper: 'viper', corvette: 'velocity' };
+const byId = (list, id) => list.find(e => e.id === id), STOCK = { rx7: 'model', sf90: 'modelSf90', charger: 'hemi', viper: 'viper', corvette: 'velocity', modena: 'azzurro', rx8: 'mica', db11: 'kopi' };
 /** Önceki sürümde saklanan sıra numaraları. */
 const OLD = ['rosso.gloss', 'graphite.metal', 'navy.metal', 'smoke.metal', 'ash.metal.twin.siyah', 'fuoco.metal', 'model.gloss', 'modelSf90.gloss', 'hemi.gloss', 'viper.gloss', 'velocity.gloss'];
 export const colorsOf = car => COLORS.filter(c => !c.only || c.only === car);

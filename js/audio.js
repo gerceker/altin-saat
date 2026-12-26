@@ -19,6 +19,8 @@ const muscle = k => k % 8 === 0 ? 1 : k % 4 === 0 ? .72 : k % 2 === 0 ? .30 : .1
 const v10 = k => k % 10 === 0 ? 1 : k % 5 === 0 ? .78 : k % 2 === 0 ? .20 : .13;
 /** LS7: çapraz krank homurtusu, ama yüksek devirde daha keskin. */
 const ls = k => k % 8 === 0 ? 1 : k % 4 === 0 ? .58 : k % 2 === 0 ? .22 : .11;
+/** DB11'in V12'si: 12. düzen ateşleme, dengeli krank; ara düzenler zayıf, ses pürüzsüz ve tok. */
+const v12 = k => k % 12 === 0 ? 1 : k % 6 === 0 ? .55 : k % 3 === 0 ? .20 : .05;
 
 export class GameAudio {
   constructor(muted = false) { this.muted = muted; this.ctx = null; this.rain = this.wet = this.near = 0; this.rival = null; }
@@ -44,7 +46,7 @@ export class GameAudio {
     this.onLoad = gain(0, shaper); this.offLoad = gain(.6, shaper);
     const osc = (w, to, detune) => { const o = c.createOscillator(); o.setPeriodicWave(w); o.detune.value = detune; o.frequency.value = 8; o.connect(to); o.start(); return o; };
     const bright = wave(c, 64, k => firing(k) / (k / 8 + .35) ** .55, 3), dull = wave(c, 32, k => firing(k) / (k / 8 + .3) ** 1.5, 9);
-    this.waves = { v8: [bright, dull], rotary: [wave(c, 64, k => rotary(k) / (k / 4 + .6) ** .42, 5), wave(c, 40, k => rotary(k) / (k / 4 + .4) ** 1.15, 11)], muscle: [wave(c, 64, k => muscle(k) / (k / 8 + .3) ** .85, 13), wave(c, 32, k => muscle(k) / (k / 8 + .3) ** 1.6, 17)], v10: [wave(c, 64, k => v10(k) / (k / 10 + .3) ** .75, 19), wave(c, 40, k => v10(k) / (k / 10 + .3) ** 1.5, 23)], ls: [wave(c, 64, k => ls(k) / (k / 8 + .3) ** .7, 29), wave(c, 32, k => ls(k) / (k / 8 + .3) ** 1.45, 31)] }; this.voice = this.rVoice = 'v8';
+    this.waves = { v8: [bright, dull], rotary: [wave(c, 64, k => rotary(k) / (k / 4 + .6) ** .42, 5), wave(c, 40, k => rotary(k) / (k / 4 + .4) ** 1.15, 11)], muscle: [wave(c, 64, k => muscle(k) / (k / 8 + .3) ** .85, 13), wave(c, 32, k => muscle(k) / (k / 8 + .3) ** 1.6, 17)], v10: [wave(c, 64, k => v10(k) / (k / 10 + .3) ** .75, 19), wave(c, 40, k => v10(k) / (k / 10 + .3) ** 1.5, 23)], ls: [wave(c, 64, k => ls(k) / (k / 8 + .3) ** .7, 29), wave(c, 32, k => ls(k) / (k / 8 + .3) ** 1.45, 31)], v12: [wave(c, 72, k => v12(k) / (k / 12 + .3) ** .7, 37), wave(c, 40, k => v12(k) / (k / 12 + .3) ** 1.4, 41)] }; this.voice = this.rVoice = 'v8';
     this.oscs = [osc(bright, this.onLoad, 0), osc(bright, this.onLoad, 9), osc(dull, this.offLoad, -4)];
 
     /* Hibrit araçta elektrik motorlarının hızla incelen vınlaması */

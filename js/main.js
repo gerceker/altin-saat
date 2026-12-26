@@ -28,6 +28,9 @@ import { loadF40, F40_LOOK } from './f40glb.js';
 import { loadCharger } from './charger.js';
 import { loadViper } from './viper.js';
 import { loadCorvette } from './corvette.js';
+import { loadModena } from './modena.js';
+import { loadRX8 } from './rx8.js';
+import { loadDB11 } from './db11.js';
 import { createSkids, createSmoke } from './effects.js';
 import { GameAudio } from './audio.js';
 import { createCameraRig, dragToLook, CAMERAS } from './camera.js';
@@ -69,7 +72,7 @@ function compileAhead() { if (!scene.environment) env.refresh();
 const progress = async t => { $('loadText').textContent = t; await new Promise(r => setTimeout(r, 0)); };
 
 /* --- Dünya --- */
-const LOAD = { f40: loadF40, sf90: loadSF90, rx7: loadRX7, charger: loadCharger, viper: loadViper, corvette: loadCorvette }, got = Object.keys(LOAD).map(() => 0), files = Promise.all(Object.values(LOAD).map((f, i) => f(k => { got[i] = k; }))), share = () => got.reduce((a, b) => a + b) / got.length;                    // indirmeler, dünya kurulurken arkada sürer
+const LOAD = { f40: loadF40, sf90: loadSF90, rx7: loadRX7, charger: loadCharger, viper: loadViper, corvette: loadCorvette, modena: loadModena, rx8: loadRX8, db11: loadDB11 }, got = Object.keys(LOAD).map(() => 0), files = Promise.all(Object.values(LOAD).map((f, i) => f(k => { got[i] = k; }))), share = () => got.reduce((a, b) => a + b) / got.length;                    // indirmeler, dünya kurulurken arkada sürer
 await progress('Dokular hazırlanıyor…'); const textures = createTextures();
 await progress('Yüzeyler işleniyor…'); Object.assign(textures, createSurfaces());
 await progress('Dünya kuruluyor…');
