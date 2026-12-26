@@ -21,7 +21,7 @@ export function createMenu(on) {
   let step = 'car', paused = false, play = 'free', ready = false;
 
   /* --- 1. Araç --- */
-  $('cars').insertAdjacentHTML('afterbegin', Object.values(CARS).map(c => radio('car', c.id, `<span><img src="img/car-${c.id}.webp" alt="" width="320" height="150"><b>${c.name}</b><small>${c.stats.hp} bg, ${num(c.stats.top)} km/sa</small></span>`)).join(''));
+  $('cars').insertAdjacentHTML('afterbegin', Object.values(CARS).map(c => radio('car', c.id, `<span><img src="img/car-${c.id}.webp" alt="" width="320" height="150"><b title="${c.name}">${c.short}</b><small>${c.stats.hp} bg, ${num(c.stats.top)} km/sa</small></span>`)).join(''));
   for (const c of Object.values(CARS)) if (c.off) { const e = document.querySelector(`input[name=car][value=${c.id}]`); e.disabled = true; e.parentElement.title = 'Model dosyası yüklenemedi'; }
   $('cars').addEventListener('change', e => { if (e.target.name === 'car') on.car(e.target.value); });
   $('modes').innerHTML = Object.values(MODES).map((m, i) => radio('mode', m.id, `<span>${m.name}<kbd>${i + 1}</kbd></span>`)).join('');

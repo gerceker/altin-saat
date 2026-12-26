@@ -24,8 +24,22 @@ export const CHARGER = {
   gears: [2.66, 1.91, 1.39, 1.00], rev: 2.6, final: 2.95, idle: 750, redline: 5200, maxRpm: 5500, dial: 6000, warn: 4800, upClimb: 5000, downGas: [3000, 3400], downLift: [2100, 2900], shift: [.22, .16],
   torque: curve([[0, 300], [1000, 460], [2000, 545], [3200, 570], [4200, 520], [5000, 435], [5500, 330], [6000, 150]]),
 };
+/** 8,4 litre V10, 6 ileri, 600 bg: rölantiden kırmızı çizgiye tork duvarı. Elektronik yardımı neredeyse yok; ıslakta arka lastik kolay kopar. */
+export const VIPER = {
+  ...PHYS, m: 1560, Iz: 2230, a: 1.265, b: 1.245, tw: 1.53, h: .44, R: .345, Iw: 1.6, loadSens: .155,
+  drag: .512, down: .55, wet: [.07, .16],
+  gears: [2.66, 1.78, 1.30, 1.00, .74, .50], rev: 2.9, final: 3.07, idle: 800, redline: 6200, maxRpm: 6400, dial: 7000, warn: 5800, upClimb: 6000, downGas: [3400, 3800], downLift: [2300, 3200], shift: [.17, .12],
+  torque: curve([[0, 420], [1000, 590], [2000, 670], [3500, 730], [5000, 760], [6000, 712], [6400, 560], [7000, 250]]),
+};
+/** LS7: 7,0 litre atmosferik V8, 512 bg, 6 ileri. Alüminyum şasi, 50:50 ağırlık; 7000 devire kadar çeker. */
+export const CORVETTE = {
+  ...PHYS, m: 1450, Iz: 2150, a: 1.345, b: 1.340, tw: 1.58, h: .43, R: .340, Iw: 1.5, loadSens: .15,
+  drag: .468, down: .60, wet: [.05, .12],
+  gears: [2.66, 1.78, 1.30, 1.00, .74, .50], rev: 2.9, final: 3.42, idle: 850, redline: 7000, maxRpm: 7200, dial: 8000, warn: 6500, upClimb: 6800, downGas: [4000, 4400], downLift: [2800, 3800], shift: [.15, .11],
+  torque: curve([[0, 340], [1000, 470], [2500, 560], [4000, 615], [4800, 637], [6300, 570], [7000, 500], [7400, 260]]),
+};
 /** Kaplama ayarının adı: dosyadan gelen araçlarınki ayrı tutulur, çünkü modelin kendi rengiyle başlarlar. */
-export const paintKey = car => ({ rx7: 'paintRx7', sf90: 'paintSf90', charger: 'paintCharger' })[car] || 'paint';
+export const paintKey = car => ({ rx7: 'paintRx7', sf90: 'paintSf90', charger: 'paintCharger', viper: 'paintViper', corvette: 'paintCorvette' })[car] || 'paint';
 /** Rekorlar araç ve moda göre ayrı tutulur; F40'ınkiler eski adlarıyla kalır. */
 export const recordKey = (car, mode) => car === 'f40' ? mode : `${car}-${mode}`;
 const tune = (id, o) => ({ ...MODES[id], tcsFront: .07, ...o });
@@ -46,4 +60,12 @@ export const CARS = {
     modes: { comfort: tune('comfort', { note: 'Arkadan itiş, açık diferansiyel, yumuşak süspansiyon. Yardımlar tam açık.', muF: 1.02, muR: 1.13, front: 0, power: .82, shiftUp: 4300, esp: 5600, pitch: 1.7, roll: 1.7 }), sport: tune('sport', { note: 'Arkadan itiş, kilitli diferansiyel, tam güç. Erken fren, sabırlı gaz ister.', muF: 1.10, muR: 1.19, front: 0, power: 1, shiftUp: 5050, esp: 4600, tcs: .10, pitch: 1.4, roll: 1.4 }), drift: tune('drift', { muF: 1.16, muR: .93, power: 1.1, shiftUp: 5150, pitch: 1.5, roll: 1.5 }) },
     corners: [.90, 2.18, 2.90], box: [.98, 2.28, 3.0], door: [1.72, -.20], hood: [0, 1.20, -.55], eye: [-.40, 1.13, .10], beam: -2.48, icon: { w: .37 },
     credit: { text: '3D model: “1969 Dodge Charger R/T”, OUTPISTON (Sketchfab), CC BY-NC-SA 4.0', url: 'https://sketchfab.com/3d-models/1969-dodge-charger-rt-e602948fc44a451daa0522d4deeab4ff' } },
+  viper: { id: 'viper', name: 'Dodge Viper SRT10', short: 'Viper', note: '2008. 8,4 litre V10, 600 bg, arkadan itiş. Her devirde tork; yardımı az, gazı affetmez.', phys: VIPER, stats: { hp: 600, top: 326, t100: 4.2, g: 1.08, slide: .66, drive: 'Arkadan itiş' }, klass: 'gt', voice: 'v10',
+    modes: { comfort: tune('comfort', { note: 'Arkadan itiş, açık diferansiyel, yumuşak süspansiyon. Yardımlar tam açık.', muF: 1.12, muR: 1.27, front: 0, power: .72, shiftUp: 4900, esp: 5400, pitch: 1.2, roll: 1.2 }), sport: tune('sport', { note: 'Arkadan itiş, kilitli diferansiyel, tam güç, az yardım. Viraj çıkışında gazı yavaş aç.', muF: 1.23, muR: 1.42, front: 0, power: 1.04, shiftUp: 6050, esp: 3300, tcs: .13, pitch: .95, roll: .8 }), drift: tune('drift', { muF: 1.27, muR: 1.02, power: .9, shiftUp: 6100 }) },
+    corners: [.94, 2.16, 2.30], box: [1.0, 2.26, 2.40], door: [1.75, -.10], hood: [0, 1.06, -.75], eye: [-.385, 1.0, .46], beam: -2.46, icon: { w: .43 },
+    credit: { text: '3D model: “2008 Dodge Viper SRT10”, Ddiaz Design (Sketchfab), CC BY-NC 4.0', url: 'https://sketchfab.com/3d-models/2008-dodge-viper-srt10-65d8b5fc4ba7462db1f8a981af9ae32a' } },
+  corvette: { id: 'corvette', name: 'Chevrolet Corvette Z06', short: 'Corvette Z06', note: '2013. 7,0 litre atmosferik V8, 512 bg, arkadan itiş. Hafif, dengeli; virajı hızlı taşır.', phys: CORVETTE, stats: { hp: 512, top: 318, t100: 4.1, g: 1.14, slide: .70, drive: 'Arkadan itiş' }, klass: 'gt', voice: 'ls',
+    modes: { comfort: tune('comfort', { note: 'Arkadan itiş, açık diferansiyel, yumuşak süspansiyon. Yardımlar tam açık.', muF: 1.14, muR: 1.27, front: 0, power: .76, shiftUp: 5600, esp: 5400, pitch: 1.1, roll: 1.1 }), sport: tune('sport', { note: 'Arkadan itiş, kilitli diferansiyel, tam güç. Dengeli; sınırı önceden belli eder.', muF: 1.27, muR: 1.42, front: 0, power: 1.04, shiftUp: 6850, esp: 4000, tcs: .13, pitch: .85, roll: .75 }), drift: tune('drift', { muF: 1.28, muR: 1.02, power: .95, shiftUp: 6900 }) },
+    corners: [.94, 2.25, 2.18], box: [1.0, 2.35, 2.28], door: [1.75, -.05], hood: [0, 1.06, -.75], eye: [-.37, 1.03, .32], beam: -2.55, icon: { w: .43 },
+    credit: { text: '3D model: “2013 Chevrolet Corvette Z06”, Ddiaz Design (Sketchfab), CC BY 4.0', url: 'https://sketchfab.com/3d-models/2013-chevrolet-corvette-z06-a0a8832577594c13b8626fa9069885d2' } },
 };

@@ -1,4 +1,4 @@
-/* Hazır .glb arabalar için ortak araçlar: indirme, görevlere ayırma, malzeme başına birleştirme, teker ekseni. rx7.js, sf90.js, f40glb.js ve charger.js kullanır.
+/* Hazır .glb arabalar için ortak araçlar: indirme, görevlere ayırma, malzeme başına birleştirme, teker ekseni. rx7.js, sf90.js, f40glb.js, charger.js, viper.js ve corvette.js kullanır.
    Ölçek, yön ve zemin glb.js'te bulunur. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -130,5 +130,13 @@ export function buildModelCar(M, mesh, body, root, model, R) {
     const list = s => { const l = []; s.each((n, g) => l.push([g.translate(-pos.x, -pos.y, -pos.z), pick(n)])); return l; }; const spin = list(w.spin), still = list(w.still); pos.z += shift; return mountWheel(mesh, root, pos, ax?.axis, spin, still, -pos.z); });
   return res;
 }
+const GRID = []; for (let a = 0; a <= 4; a++) for (let b = 0; a + b <= 4; b++) GRID.push([a / 4, b / 4, 1 - (a + b) / 4]);
+/** Rengi dokuya basılı gövdeyi ayırır. isPaint([k, y, m]): doku noktası gövde rengi mi. paint: tamamı boya olan üçgenler, decal: şerit ya da yazı taşıyanlar (under: altlarındaki boya), rest adıyla: boyasız olanlar. */
+export function peel(g, m, isPaint, rest) {
+  const read = m.userData.read ||= pixels(m.map), uv = g.attributes.uv, ix = g.index.array, r = split(g, (_, t) => { let n = 0; for (const w of GRID) { let u = 0, v = 0; w.forEach((k, e) => { u += k * uv.getX(ix[t + e]); v += k * uv.getY(ix[t + e]); }); n += isPaint(read(u, v)); } return n === GRID.length ? 'paint' : n ? 'mix' : rest; });
+  if (r.mix) { r.decal = r.mix.clone(); if (r.paint) r.under = r.mix; else r.paint = r.mix; delete r.mix; } return r;
+}
+/** Araba camı ve lamba kapağı. */
+export const clearGlass = use => { const f = (color, opacity, e) => use(new THREE.MeshPhysicalMaterial({ color, roughness: .04, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }), { envMapIntensity: e }); return { glass: f(0x0b0e10, .36, 1.4), cover: f(0x101316, .10, 1.3) }; };
 /** Işığı oyunun bir lambasını (M.tail, M.head…) izleyen, kendi dokusunu koruyan malzeme. */
 export function follow(m, lamp, kind, gain = 1) { m.emissive.copy(lamp.emissive); m.emissiveMap = m.map; Object.defineProperty(m, 'emissiveIntensity', { get: () => lamp.emissiveIntensity * gain, set() {} }); m.userData.lamp = kind; return m; }

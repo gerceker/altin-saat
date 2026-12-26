@@ -1,4 +1,4 @@
-/* Araba görünümü: kaplamalar, malzemeler, yerleşik araçlar (dosyadan gelen F40, SF90 XX, RX-7 ve Charger) ya da yüklenen GLB, kokpit, farlar, temas gölgesi ve fizikle eşleme. */
+/* Araba görünümü: kaplamalar, malzemeler, yerleşik araçlar (dosyadan gelen F40, SF90 XX, RX-7, Charger, Viper ve Corvette) ya da yüklenen GLB, kokpit, farlar, temas gölgesi ve fizikle eşleme. */
 import * as THREE from 'three';
 import { PI, sin, cos, abs, min, exp, clamp, lerp, smooth, damp, wrapPi } from './utils.js';
 import { scene, keepDry } from './scene.js';
@@ -8,6 +8,8 @@ import { buildSF90 } from './sf90.js';
 import { buildRX7, rx7Materials } from './rx7.js';
 import { buildF40Glb } from './f40glb.js';
 import { buildCharger } from './charger.js';
+import { buildViper } from './viper.js';
+import { buildCorvette } from './corvette.js';
 import { CARS } from './cars.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -22,6 +24,8 @@ export const PAINTS = [
   { id: 'model', name: 'Modelin kendi siyahı', only: 'rx7', swatch: 'linear-gradient(135deg,#5b6066,#1b1c1e 40%,#050506)', flake: 0, gloss: .7, dust: .3, mat: { color: 0x17181a, envMapIntensity: 1.15, metalness: 0, roughness: .11, clearcoat: 1, clearcoatRoughness: .03 } },
   { id: 'modelSf90', name: 'Modelin kendi beyazı', only: 'sf90', swatch: 'linear-gradient(135deg,#ffffff,#d9dcdf 45%,#9a9ea3)', flake: 0, gloss: .8, dust: .25, mat: { color: 0xc4c7ca, envMapIntensity: 1, metalness: .05, roughness: .22, clearcoat: 1, clearcoatRoughness: .03 } },
   { id: 'hemi', name: 'Hemi Orange', only: 'charger', swatch: 'linear-gradient(135deg,#f58a4a,#d2491a 45%,#7d2406)', flake: 0, gloss: .8, dust: .3, mat: { color: 0xc64a08, envMapIntensity: 1, metalness: .05, roughness: .26, clearcoat: 1, clearcoatRoughness: .04 } },
+  { id: 'viper', name: 'Viper Red', only: 'viper', swatch: 'linear-gradient(90deg,#b3120e 30%,#e8e6e0 30% 42%,#b3120e 42% 58%,#e8e6e0 58% 70%,#b3120e 70%)', flake: .15, gloss: .9, dust: .3, mat: { color: 0xa30506, envMapIntensity: 1, metalness: .15, roughness: .28, clearcoat: 1, clearcoatRoughness: .035 } },
+  { id: 'velocity', name: 'Velocity Yellow', only: 'corvette', swatch: 'linear-gradient(135deg,#ffd95c,#e0a800 45%,#8a6200)', flake: .1, gloss: .8, dust: .3, mat: { color: 0xd99a00, envMapIntensity: 1, metalness: .05, roughness: .25, clearcoat: 1, clearcoatRoughness: .04 } },
 ];
 /** Boya gölgelendiricisi (gövdenin yerel konumundan, UV gerekmeden): metal pulları, alt kenarda yol tozu ve temas karartısı, isteğe bağlı şerit. */
 function paintMaterial(p) {
@@ -53,7 +57,7 @@ function fuse(root) { const parents = []; root.traverse(o => { if (!o.isMesh) pa
       const k = [m.id, o.castShadow, o.receiveShadow, o.layers.mask, o.renderOrder, o.frustumCulled, Object.keys(o.geometry.attributes).sort()].join(); sets.has(k) ? sets.get(k).push(o) : sets.set(k, [o]); }
     for (const l of sets.values()) { if (l.length < 2) continue; const g = mergeGeometries(l.map(o => { const e = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); e.morphAttributes = {}; e.applyMatrix4(o.matrix); if (o.matrix.determinant() < 0) for (const a of Object.values(e.attributes)) for (let t = 0; t < a.count; t += 3) for (let c = 0; c < a.itemSize; c++) { const v = a.getComponent(t + 1, c); a.setComponent(t + 1, c, a.getComponent(t + 2, c)); a.setComponent(t + 2, c, v); } return e; })); const f = l[0], n = new THREE.Mesh(g, f.material); n.castShadow = f.castShadow; n.receiveShadow = f.receiveShadow; n.layers.mask = f.layers.mask; n.renderOrder = f.renderOrder; n.frustumCulled = f.frustumCulled; for (const o of l) P.remove(o); P.add(n); } } }
 
-/** @param models { f40, sf90, rx7, charger }: indirilen modeller. null olan araç filoya girmez; F40'ın yerine elle kurulmuşu gelir. */
+/** @param models { f40, sf90, rx7, charger, viper, corvette }: indirilen modeller. null olan araç filoya girmez; F40'ın yerine elle kurulmuşu gelir. */
 export function buildCar(models = {}) {
   const paints = PAINTS.map(p => paintMaterial(p));
   const root = new THREE.Group(), body = new THREE.Group(); root.rotation.order = 'YXZ'; root.add(body); scene.add(root);
@@ -97,7 +101,7 @@ export function buildCar(models = {}) {
     return { ...f40, inside, swheel, wheels, tailAt: [[-.566, .688, 2.27], [.566, .688, 2.27]] };
   };
 
-  const fleet = { f40: { spec: CARS.f40, ...(models.f40 ? buildF40Glb(M, mesh, body, root, models.f40) : handF40()) }, ...(models.sf90 && { sf90: { spec: CARS.sf90, ...buildSF90(M, mesh, body, root, models.sf90) } }), ...(models.rx7 && { rx7: { spec: CARS.rx7, ...buildRX7(M, mesh, body, root, models.rx7) } }), ...(models.charger && { charger: { spec: CARS.charger, ...buildCharger(M, mesh, body, root, models.charger) } }) }; let active = fleet.f40;
+  const fleet = { f40: { spec: CARS.f40, ...(models.f40 ? buildF40Glb(M, mesh, body, root, models.f40) : handF40()) }, ...(models.sf90 && { sf90: { spec: CARS.sf90, ...buildSF90(M, mesh, body, root, models.sf90) } }), ...(models.rx7 && { rx7: { spec: CARS.rx7, ...buildRX7(M, mesh, body, root, models.rx7) } }), ...(models.charger && { charger: { spec: CARS.charger, ...buildCharger(M, mesh, body, root, models.charger) } }), ...(models.viper && { viper: { spec: CARS.viper, ...buildViper(M, mesh, body, root, models.viper) } }), ...(models.corvette && { corvette: { spec: CARS.corvette, ...buildCorvette(M, mesh, body, root, models.corvette) } }) }; let active = fleet.f40;
 
   /* --- Farlar ve temas gölgesi: ışıklar ortaktır, araç değişince yalnızca yerleri değişir (ışık sayısı değişseydi bütün malzemeler yeniden derlenirdi) --- */
   const beam = new THREE.SpotLight(0xffe9c8, 150, 80, .46, 1, 1.5); beam.position.set(0, .62, -2.0); beam.target.position.set(0, .1, -16); body.add(beam, beam.target);

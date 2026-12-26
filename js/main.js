@@ -25,6 +25,8 @@ import { loadRX7 } from './rx7.js';
 import { loadSF90 } from './sf90.js';
 import { loadF40, F40_LOOK } from './f40glb.js';
 import { loadCharger } from './charger.js';
+import { loadViper } from './viper.js';
+import { loadCorvette } from './corvette.js';
 import { createSkids, createSmoke } from './effects.js';
 import { GameAudio } from './audio.js';
 import { createCameraRig, dragToLook, CAMERAS } from './camera.js';
@@ -66,15 +68,15 @@ function compileAhead() { if (!scene.environment) env.refresh();
 const progress = async t => { $('loadText').textContent = t; await new Promise(r => setTimeout(r, 0)); };
 
 /* --- Dünya --- */
-const got = [0, 0, 0, 0], files = Promise.all([loadF40, loadSF90, loadRX7, loadCharger].map((f, i) => f(k => { got[i] = k; }))), share = () => got.reduce((a, b) => a + b) / 4;                    // indirmeler, dünya kurulurken arkada sürer
+const LOAD = { f40: loadF40, sf90: loadSF90, rx7: loadRX7, charger: loadCharger, viper: loadViper, corvette: loadCorvette }, got = Object.keys(LOAD).map(() => 0), files = Promise.all(Object.values(LOAD).map((f, i) => f(k => { got[i] = k; }))), share = () => got.reduce((a, b) => a + b) / got.length;                    // indirmeler, dünya kurulurken arkada sürer
 await progress('Dokular hazırlanıyor…'); const textures = createTextures();
 await progress('Yüzeyler işleniyor…'); Object.assign(textures, createSurfaces());
 await progress('Dünya kuruluyor…');
 const env = createEnvironment(), { sky, placeSun } = env, groundMat = buildTerrain(textures), { flagMats, road } = buildRoadside(textures, groundMat); buildRiver(textures, groundMat); buildBridges(textures);
 const garden = buildHouses(textures); await progress('Şehir kuruluyor…'); const city = buildCity(textures, groundMat, garden), stations = buildStations(textures, garden), harbor = buildHarbor(), extraLamps = [...city.lamps, ...stations.lamps, ...harbor.lamps]; compileAhead(); await progress('Bitkiler ekiliyor…'); const kit = buildScenery(textures, garden);
 const busy = buildDetails(kit); buildSigns(); const lamps = buildStreetLights(busy, extraLamps); camera.layers.enable(DETAIL_LAYER); compileAhead();
-await progress('Araba hazırlanıyor…'); const waiting = setInterval(() => { if (share() < 1) $('loadText').textContent = `Araba modelleri iniyor… %${Math.floor(share() * 100)}`; }, 200), [f40, sf90, rx7, charger] = await files; clearInterval(waiting); if (f40) Object.assign(CARS.f40, F40_LOOK); CARS.sf90.off = !sf90; CARS.rx7.off = !rx7; CARS.charger.off = !charger;
-const carView = buildCar({ f40, sf90, rx7, charger }), skids = createSkids(), smoke = createSmoke(), rainFx = createRain(), carLights = createCarLights(carView), reflections = createReflections(sky, carView), rivalView = createRivalView(carView), raceKit = createRaceKit();
+await progress('Araba hazırlanıyor…'); const waiting = setInterval(() => { if (share() < 1) $('loadText').textContent = `Araba modelleri iniyor… %${Math.floor(share() * 100)}`; }, 200), list = await files, models = Object.fromEntries(Object.keys(LOAD).map((id, i) => [id, list[i]])); clearInterval(waiting); if (models.f40) Object.assign(CARS.f40, F40_LOOK); for (const id in models) CARS[id].off = id !== 'f40' && !models[id];
+const carView = buildCar(models), skids = createSkids(), smoke = createSmoke(), rainFx = createRain(), carLights = createCarLights(carView), reflections = createReflections(sky, carView), rivalView = createRivalView(carView), raceKit = createRaceKit();
 
 /* --- Oyun durumu --- */
 const store = loadStore(), { settings } = store, save = () => saveStore(store); if (CARS[settings.car].off) settings.car = 'f40';

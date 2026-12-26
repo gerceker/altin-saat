@@ -3,10 +3,10 @@
 import * as THREE from 'three';
 import { abs } from './utils.js';
 import { CHARGER } from './cars.js';
-import { loadCar, buildModelCar, split, islands, pixels, follow } from './modelCar.js';
+import { loadCar, buildModelCar, split, islands, peel, follow } from './modelCar.js';
 
 export const loadCharger = onProgress => loadCar('Dodge Charger R/T', '../sketchfab/1969_dodge_charger_rt.glb', 5.28, onProgress);
-const orange = ([r, g, b]) => abs(r - 196) + abs(g - 64) + abs(b - 24) < 70, GRID = []; for (let a = 0; a <= 4; a++) for (let b = 0; a + b <= 4; b++) GRID.push([a / 4, b / 4, 1 - (a + b) / 4]);
+const orange = ([r, g, b]) => abs(r - 196) + abs(g - 64) + abs(b - 24) < 70;
 
 /** Dokunun turuncusu saydamlaştırılmış kopyası: altından oyunun boyası görünür. */
 function keyed(map) {
@@ -14,7 +14,7 @@ function keyed(map) {
   const t = map.clone(); t.source = new THREE.Source(c); t.needsUpdate = true; return t;
 }
 export function buildCharger(M, mesh, body, root, model) {
-  let read = null; const doors = [];
+  const doors = [];
   const car = buildModelCar(M, mesh, body, root, model, {
     phys: CHARGER, tyre: /^Material\.008$/, spin: /^Material\.00[79]$/, cabin: /^Material\.005$/,
     role({ g, m, name, part }) {
@@ -22,8 +22,7 @@ export function buildCharger(M, mesh, body, root, model) {
       if (/BODY_mm_lights/.test(part)) return split(g, c => c.z > 2.4 && abs(c.x) < .55 && c.y < .56 ? 'revLamp' : name);
       if (/CHASSIS_mm_misc/.test(part)) { const I = islands(g), r = split(g, (_, t) => { const { box: b, c } = I.at(t), w = b.max.x - b.min.x; return w > .3 && w < .5 && abs(c.x) > .5 && c.z < -2.4 && b.max.y - b.min.y < .2 ? c.x < 0 ? 'left' : 'right' : 'rest'; }); for (const k of ['left', 'right']) if (r[k]) doors.push(r[k]); return { [name]: r.rest }; }
       if (name !== 'Material') return name;
-      read ||= pixels(m.map); const uv = g.attributes.uv, ix = g.index.array, r = split(g, (_, t) => { let n = 0; for (const w of GRID) { let u = 0, v = 0; w.forEach((k, e) => { u += k * uv.getX(ix[t + e]); v += k * uv.getY(ix[t + e]); }); n += orange(read(u, v)); } return n === GRID.length ? 'paint' : n ? 'mix' : 'Material'; });
-      if (r.mix) { r.decal = r.mix.clone(); if (r.paint) r.under = r.mix; else r.paint = r.mix; delete r.mix; } return r;
+      return peel(g, m, orange, 'Material');
     },
     lib: (use, mats) => ({ under: M.paint, glass: use(new THREE.MeshPhysicalMaterial({ color: 0x0c1012, roughness: .04, transparent: true, opacity: .30, depthWrite: false, side: THREE.DoubleSide }), { envMapIntensity: 1.4 }),
       decal: use(mats.Material.clone(), { map: keyed(mats.Material.map), alphaTest: .5, roughness: .3, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), tailLamp: use(follow(mats['Material.006'].clone(), M.tail, 'tail', 1.4)), revLamp: use(follow(mats['Material.006'].clone(), M.revL, 'rev')), headLamp: use(follow(mats['Material.006'].clone(), M.head, 'head')) }),
