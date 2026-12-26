@@ -23,7 +23,7 @@ export function createReflections(sky, carView) {
   function filter() { output = pmrem.fromCubemap(target.texture, output); }
 
   return {
-    interval: 1,                                                   // kaç karede bir yüz çizileceği; 0 = donuk
+    interval: 1, base: 1,                                          // kaç karede bir yüz çizileceği; 0 = donuk
     capture() { place(); for (let i = 0; i < 6; i++) renderFace(i); filter(); carView.setEnvironment(output.texture); },
     update() {
       if (!this.interval || ++wait < this.interval) return; wait = 0;

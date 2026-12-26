@@ -6,7 +6,8 @@ import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { min, max, floor, sqrt, smooth, rng } from './utils.js';
 import { renderer, ATMO } from './scene.js';
 
-const N = 64, W = 4096, H = 768, SLICES = 80, WIND = [.021, .0125];                         // rüzgâr: km/sn (gözle seçilsin diye biraz hızlandırılmış)
+let W = 4096, H = 768;
+const N = 64, SLICES = 80, WIND = [.021, .0125];                         // rüzgâr: km/sn (gözle seçilsin diye biraz hızlandırılmış)
 
 /** Döşenebilir 3B gürültü. R: Perlin-Worley (bulut kütlesi), G: ince Worley (kenar kabarıkları), B: yayvan örtü. */
 function noise3() {
@@ -59,13 +60,15 @@ export function createClouds() {
   const target = () => { const t = new THREE.WebGLRenderTarget(W, H, { depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping }); t.scissorTest = true; return t; };
   const maps = [target(), target(), target()], noise = noise3(), uNoise = { value: noise }, uWind = { value: new THREE.Vector2(3.4, 1.2) };
   const mat = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { uNoise, uWind: { value: new THREE.Vector2() }, uSunD: { value: new THREE.Vector3(0, 1, 0) }, uCover: { value: 0 }, uJit: { value: 0 } }, vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: BAKE });
-  const quad = new FullScreenQuad(mat), uniforms = { uCloudA: { value: maps[0].texture }, uCloudB: { value: maps[1].texture }, uMix: { value: 1 }, uNoise, uWind }; let slice = 0, cycle = 0, age = 0, span = 1;
+  const quad = new FullScreenQuad(mat), uniforms = { uCloudA: { value: maps[0].texture }, uCloudB: { value: maps[1].texture }, uMix: { value: 1 }, uNoise, uWind }; let slice = 0, every = 1, turnNo = 0, baked = false, cycle = 0, age = 0, span = 1;
   const begin = () => { const u = mat.uniforms; u.uWind.value.copy(uWind.value); u.uSunD.value.set(...(ATMO[33] > 0 || ATMO[1] > -.05 ? [ATMO[0], ATMO[1], ATMO[2]] : [ATMO[28], ATMO[29], ATMO[30]])); u.uCover.value = smooth(0, 1, ATMO[3]); u.uJit.value = cycle % 8; };
   const paint = n => { const t = maps[2], x0 = floor(slice * W / SLICES), x1 = floor(min(slice + n, SLICES) * W / SLICES), prev = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate; t.scissor.set(x0, 0, x1 - x0, H); renderer.shadowMap.autoUpdate = false; renderer.setRenderTarget(t); quad.render(renderer); renderer.setRenderTarget(prev); renderer.shadowMap.autoUpdate = auto; slice += n; };
   const turn = () => { maps.push(maps.shift()); [uniforms.uCloudA.value, uniforms.uCloudB.value] = [maps[0].texture, maps[1].texture]; slice = 0; cycle++; span = max(age, .05); age = 0; uniforms.uMix.value = 0; };
   return { uniforms,
+    /** Harita genişliği ve kaç karede bir dilim işleneceği (kalite kademesi). Boy değişince harita yeniden hesaplanır. */
+    setQuality(w, n) { every = n; if (w === W) return; W = w; H = w * 3 / 16; for (const t of maps) t.setSize(W, H); if (baked) this.bake(); },
     /** Haritayı hemen baştan sona hesaplar (açılış, ışınlanan saat). */
-    bake() { slice = 0; begin(); while (slice < SLICES) { paint(8); renderer.getContext().flush(); } turn(); uniforms.uCloudA.value = uniforms.uCloudB.value; uniforms.uMix.value = 1; age = 0; span = 1; },
+    bake() { baked = true; slice = 0; begin(); while (slice < SLICES) { paint(8); renderer.getContext().flush(); } turn(); uniforms.uCloudA.value = uniforms.uCloudB.value; uniforms.uMix.value = 1; age = 0; span = 1; },
     /** Kare başına bir dilim; hava ya da saat değişirken daha hızlı. Harita tamamlandığında true döner. */
-    update(dt, hurry) { uWind.value.x += WIND[0] * dt; uWind.value.y += WIND[1] * dt; age += dt; uniforms.uMix.value = min(1, uniforms.uMix.value + dt / span); if (slice === 0) begin(); paint(hurry ? 4 : 1); if (slice < SLICES) return false; turn(); return true; } };
+    update(dt, hurry) { uWind.value.x += WIND[0] * dt; uWind.value.y += WIND[1] * dt; age += dt; uniforms.uMix.value = min(1, uniforms.uMix.value + dt / span); if (!hurry && ++turnNo % every) return false; if (slice === 0) begin(); paint(hurry ? 4 : 1); if (slice < SLICES) return false; turn(); return true; } };
 }

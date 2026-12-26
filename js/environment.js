@@ -8,7 +8,7 @@ export function createEnvironment() {
   /* --- Gökyüzü --- */
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uEnv: { value: 0 }, uTime, uAtmo: { value: ATMO }, ...clouds.uniforms },
-    vertexShader: `varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    vertexShader: `varying vec3 vD; void main(){ vD = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.)).xyww; }`,
     fragmentShader: /* glsl */`varying vec3 vD; uniform float uEnv, uTime; ${HAZE} ${CLOUDS}
       float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -37,7 +37,7 @@ export function createEnvironment() {
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(6000, 48, 32), skyMat); sky.frustumCulled = false; sky.renderOrder = -1; scene.add(sky);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(6000, 48, 32), skyMat); sky.frustumCulled = false; sky.renderOrder = 1e4; scene.add(sky);                  // en uzak derinlikte ve katı nesnelerden sonra: yalnızca görünen gökyüzü hesaplanır
 
   /* --- Ortam ışığı ve yansımalar: gökyüzü küpünden PMREM. Hedef doku hep aynıdır, malzemeler yeniden kurulmaz --- */
   const envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(new THREE.SphereGeometry(50, 48, 32), skyMat));
@@ -45,7 +45,7 @@ export function createEnvironment() {
   function refresh() { const u = skyMat.uniforms.uEnv, prev = u.value; u.value = 1; cube.update(renderer, envScene); u.value = prev; env = pmrem.fromCubemap(cubeTarget.texture, env); scene.environment = env.texture; }
 
   /* --- Güneş ya da ay: gölge kutusu aracı izler --- */
-  const SHADOW_R = 80;
+  let SHADOW_R = 80;
   const sun = new THREE.DirectionalLight(0xffffff, 1), hemi = new THREE.HemisphereLight(0xffffff, 0x000000, 0); sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096); sun.shadow.bias = -.0004; sun.shadow.normalBias = .05;
   Object.assign(sun.shadow.camera, { left: -SHADOW_R, right: SHADOW_R, top: SHADOW_R, bottom: -SHADOW_R, near: 1, far: 500 });
@@ -56,11 +56,13 @@ export function createEnvironment() {
     sun.target.position.copy(p).addScaledVector(r, Math.round(a / t) * t - a).addScaledVector(u, Math.round(b / t) * t - b);
     sun.position.copy(sun.target.position).addScaledVector(dir, 250);
   }
+  /** Gölge haritasının boyu (px) ve kapladığı yarı genişlik (m). */
+  function setShadow(size, half) { SHADOW_R = half; Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half }); sun.shadow.camera.updateProjectionMatrix(); if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.dispose(); sun.shadow.map = null; } }
   /** Atmosfer değerlerini ışıklara, sise ve pozlamaya uygular. */
   function apply(o) {
     dir.fromArray(o.lit); r.set(0, 1, 0).cross(dir).normalize(); u.copy(dir).cross(r);
     sun.color.setRGB(...o.lightColor); sun.intensity = o.lightI; hemi.color.setRGB(...o.cold); hemi.groundColor.setRGB(...o.gnd); hemi.intensity = 1.6 * o.hemi;
     scene.fog.density = o.fog; scene.environmentIntensity = o.env; renderer.toneMappingExposure = o.exp;
   }
-  return { sky, sun, clouds, placeSun, apply, refresh };
+  return { sky, sun, clouds, placeSun, setShadow, apply, refresh };
 }

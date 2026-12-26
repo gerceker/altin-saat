@@ -63,6 +63,12 @@ Object.assign(THREE.ShaderChunk, {
     C.lights_fragment_begin = C.lights_fragment_begin.slice(0, a) + `#if ( NUM_SPOT_LIGHTS > 0 ) && defined( RE_Direct )
       for ( int i = 0; i < NUM_SPOT_LIGHTS; i ++ ) { SpotLight spotLight = spotLights[ i ]; getSpotLightInfo( spotLight, geometryPosition, directLight ); if ( directLight.visible ) RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight ); }
     #endif\n` + C.lights_fragment_begin.slice(b); }
+  /* Küçük gölge haritasında (düşük kalite) 25 okumalı süzgeç yerine 4 okumalı yumuşak geçiş; dal uniform'a bakar, malzeme yeniden derlenmez. */
+  { const src = C.shadowmap_pars_fragment, a = '#elif defined( SHADOWMAP_TYPE_PCF_SOFT )', i = src.indexOf(a) + a.length, j = src.indexOf('#elif', i);
+    C.shadowmap_pars_fragment = src.slice(0, i) + `
+      if ( shadowMapSize.x < 1500. ) { vec2 t = 1. / shadowMapSize, p = shadowCoord.xy * shadowMapSize - .5, k = fract( p ), u = ( floor( p ) + .5 ) * t; k = k * k * ( 3. - 2. * k );
+        shadow = mix( mix( texture2DCompare( shadowMap, u, shadowCoord.z ), texture2DCompare( shadowMap, u + vec2( t.x, 0. ), shadowCoord.z ), k.x ), mix( texture2DCompare( shadowMap, u + vec2( 0., t.y ), shadowCoord.z ), texture2DCompare( shadowMap, u + t, shadowCoord.z ), k.x ), k.y ); }
+      else {` + src.slice(i, j) + '}\n' + src.slice(j); }
   C.opaque_fragment += '\ngl_FragColor.rgb = min( gl_FragColor.rgb, vec3( 400. ) );\n';                                   // yarım hassasiyetli hedefi taşıran parlama bloom'u bozmasın
   /* Yağmurda bütün çevre koyulaşır ve parlar. Kendi ıslaklığını hesaplayan ya da ıslanmayan malzemeler DRY tanımlar. */
   C.metalnessmap_fragment += '\n#if defined( USE_FOG ) && !defined( DRY )\n diffuseColor.rgb *= 1. - .30 * aWet; roughnessFactor *= 1. - .38 * aWet;\n#endif\n'; }

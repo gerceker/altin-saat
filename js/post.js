@@ -28,10 +28,14 @@ const FINISH = {
 
 /** Renk düzeltme (ekran uzayında, ton eşlemeden sonra): hafif kontrast, serin gölge / ılık ışık, kenar karartma, ince film greni. */
 const GRADE = {
-  uniforms: { tDiffuse: { value: null }, uSeed: { value: 0 } }, vertexShader: FINISH.vertexShader,
-  fragmentShader: /* glsl */`uniform sampler2D tDiffuse; uniform float uSeed; varying vec2 vU;
+  uniforms: { tDiffuse: { value: null }, uSeed: { value: 0 }, uPx: { value: new THREE.Vector2() } }, vertexShader: FINISH.vertexShader,
+  fragmentShader: /* glsl */`uniform sampler2D tDiffuse; uniform float uSeed; uniform vec2 uPx; varying vec2 vU;
+    /* Ucuz kenar yumuşatma (FXAA): yalnızca çoklu örnekleme kapalıyken, uPx sıfır değilken çalışır. */
+    vec3 soft(vec3 m){ const vec3 L = vec3(.299, .587, .114); float a = dot(texture2D(tDiffuse, vU + vec2(-1., -1.) * uPx).rgb, L), b = dot(texture2D(tDiffuse, vU + vec2(1., -1.) * uPx).rgb, L), c = dot(texture2D(tDiffuse, vU + vec2(-1., 1.) * uPx).rgb, L), d = dot(texture2D(tDiffuse, vU + uPx).rgb, L), e = dot(m, L), lo = min(e, min(min(a, b), min(c, d))), hi = max(e, max(max(a, b), max(c, d)));
+      if (hi - lo < max(.04, hi * .12)) return m; vec2 r = vec2(c + d - a - b, a + c - b - d); r = clamp(r / (min(abs(r.x), abs(r.y)) + max((a + b + c + d) * .03, .008)), -6., 6.) * uPx;
+      vec3 p = .5 * (texture2D(tDiffuse, vU - r / 6.).rgb + texture2D(tDiffuse, vU + r / 6.).rgb), q = p * .5 + .25 * (texture2D(tDiffuse, vU - r * .5).rgb + texture2D(tDiffuse, vU + r * .5).rgb); float l = dot(q, L); return l < lo || l > hi ? p : q; }
     void main(){
-      vec3 c = clamp(texture2D(tDiffuse, vU).rgb, 0., 1.); c = mix(c, c * c * (3. - 2. * c), .14);
+      vec3 c = texture2D(tDiffuse, vU).rgb; if (uPx.x > 0.) c = soft(c); c = clamp(c, 0., 1.); c = mix(c, c * c * (3. - 2. * c), .14);
       float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, 1.02);
       c *= mix(vec3(.985, .998, 1.02), vec3(1.01, 1.0, .985), smoothstep(.08, .75, l));
       vec2 d = vU - .5; c *= 1. - .20 * smoothstep(.12, .62, dot(d, d) * 1.4);
@@ -49,24 +53,28 @@ class HistoryPass extends Pass {
   render(r, _, read) { const u = this.quad.material.uniforms; u.tDiffuse.value = read.texture; u.tDepth.value = read.depthTexture; u.uNF.value.set(camera.near, camera.far); r.setRenderTarget(this.target); this.quad.render(r); history.ready = true; }
 }
 
-/** @param sun gölge haritası düşük çözünürlükte küçültülür; @param onResize (yükseklikPx) */
-export function createPost(sun, onResize) {
+/** @param onResize (yükseklikPx); @param onSlow() çözünürlük kısıldığı hâlde yavaşsa çağrılır, kademe düştüyse true döner */
+export function createPost(onResize, onSlow) {
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(4, 4) })), finish = new ShaderPass(FINISH), grade = new ShaderPass(GRADE), hist = new HistoryPass(), bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .14, .5, 1.4);
   for (const p of [new RenderPass(scene, camera), hist, bloom, finish, new OutputPass(), grade]) composer.addPass(p);
-  let scale = min(devicePixelRatio || 1, 1.75), frames = 0, time = 0, age = 0, slow = 0, due = false;
-  function resize() { const w = max(innerWidth, 1), h = max(innerHeight, 1); renderer.setPixelRatio(scale); renderer.setSize(w, h, false); composer.setPixelRatio(scale); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); onResize(h * scale); }
+  let Q = { res: [1.75, .7], msaa: 4, bloom: true, blur: true, ssr: true }, scale = min(devicePixelRatio || 1, 1.75), frames = 0, time = 0, age = 0, slow = 0, due = false;
+  function resize() { const w = max(innerWidth, 1), h = max(innerHeight, 1); renderer.setPixelRatio(scale); renderer.setSize(w, h, false); composer.setPixelRatio(scale); composer.setSize(w, h); if (Q.msaa) grade.uniforms.uPx.value.set(0, 0); else grade.uniforms.uPx.value.set(1 / (w * scale), 1 / (h * scale)); camera.aspect = w / h; camera.updateProjectionMatrix(); onResize(h * scale); }
   addEventListener('resize', resize); resize();
   return {
+    get scale() { return scale; },
+    /** Kalite kademesi (quality.js). */
+    set(q) { Q = q; scale = min(devicePixelRatio || 1, q.res[0]); slow = 0; age = 0; bloom.enabled = q.bloom; finish.enabled = q.blur; if (!q.ssr) { hist.enabled = false; history.ready = false; }
+      for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t.samples !== q.msaa) { t.samples = q.msaa; t.dispose(); } due = true; },
     /** Gece ve yağmurda bloom hafifçe güçlenir; wet: ıslak yol yansıması gerekiyor mu. */
     /** Yükleme ekranında bütün geçişleri bir kez çalıştırır. */
     prime() { hist.enabled = true; composer.render(0); hist.enabled = false; history.ready = false; },
-    mood(night, rain, wet) { bloom.strength = .14 + .13 * night + .07 * rain; bloom.radius = .5 + .12 * max(night, rain); bloom.threshold = 1.4 - .35 * night; hist.enabled = wet > .01; if (!hist.enabled) history.ready = false; },
+    mood(night, rain, wet) { bloom.strength = .14 + .13 * night + .07 * rain; bloom.radius = .5 + .12 * max(night, rain); bloom.threshold = 1.4 - .35 * night; hist.enabled = Q.ssr && wet > .01; if (!hist.enabled) history.ready = false; },
     render(dt, blur) { if (due) { due = false; resize(); }                                    // tuval boyutlanınca silinir: hemen ardından çizilmeli, yoksa bir kare boş görünür
       finish.uniforms.uBlur.value = blur; grade.uniforms.uSeed.value = reducedMotion ? 0 : Math.random() * 97; composer.render(dt); },
-    /** Yarım saniyede bir FPS döndürür; uzun süre 45'in altındaysa çözünürlüğü kademeli düşürür. */
+    /** Yarım saniyede bir FPS döndürür; uzun süre 45'in altındaysa çözünürlüğü kademeli düşürür, sonra kaliteyi. */
     measure(raw) {
       frames++; time += raw; age += raw; if (time < .5) return 0; const fps = frames / time; slow = fps < 45 && age > 4 && raw < .5 ? slow + 1 : 0; frames = time = 0;
-      if (slow >= 4 && scale > .7) { scale = max(.7, scale * .85); slow = 0; due = true; if (scale < 1 && sun.shadow.mapSize.x > 2048) { sun.shadow.mapSize.set(2048, 2048); sun.shadow.map?.dispose(); sun.shadow.map = null; } }
+      if (slow >= 4) { slow = 0; const floor = Q.res[1]; if (scale <= min(1, Q.res[0]) * .9 && onSlow()) return fps; if (scale > floor) { scale = max(floor, scale * .85); due = true; } }
       return fps; },
   };
 }

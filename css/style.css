@@ -87,7 +87,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2b3240; col
 .paint span { display: block; height: 46px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); } .paint input:checked + span { box-shadow: 0 0 0 2px #151b2b, 0 0 0 5px #fff; }
 label.paint[hidden] { display: none; } #credit { display: block; margin-top: 4px; font-size: 13px; color: inherit; opacity: .75; } #credit[hidden] { display: none; }
 .car input:disabled + span { opacity: .4; cursor: not-allowed; } .car span { padding: 0 6px; text-align: center; line-height: 1.15; }
-#ride { width: 100%; height: 32px; margin: 0; accent-color: #fff; cursor: pointer; } .ends { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim); }
+#ride { width: 100%; height: 32px; margin: 0; accent-color: #fff; cursor: pointer; } #gfx { display: flex; gap: 6px; } #gfx .mode span { min-height: 40px; font-size: 14.5px; } #gfxNote { min-height: 0 !important; } #gfxNote[hidden] { display: none; } #gfxT { font-weight: 600; }
+.ends { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim); }
 .row { display: flex; gap: 8px; } .row button { flex: 1; font: inherit; font-weight: 600; min-height: 44px; padding: 0 10px; color: var(--ink); background: rgba(255,255,255,.12); border: 0; border-radius: 4px; cursor: pointer; } .row button:hover { background: rgba(255,255,255,.22); } .row button:disabled { opacity: .6; cursor: progress; } .row button[hidden] { display: none; }
 #glbName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #glbNote:empty { display: none; } #glbNote { min-height: 0 !important; }
 #drop { position: fixed; inset: 16px; display: grid; place-items: center; font-size: 30px; background: rgba(16,21,34,.72); border: 3px dashed var(--go); border-radius: 8px; opacity: 0; visibility: hidden; pointer-events: none; } #drop.on { opacity: 1; visibility: visible; }
@@ -99,8 +100,8 @@ label.paint[hidden] { display: none; } #credit { display: block; margin-top: 4px
 @media (max-width: 700px) { #sky.drive { top: 150px; left: 8px; transform: none; } }
 @media (max-width: 900px) { #menu { padding-top: 126px; flex-direction: column; justify-content: flex-start; align-items: stretch; background: rgba(14,18,30,.5); } #panel { width: 100%; } }
 @media (max-width: 560px) { #menu { padding-top: 166px; } }
-@media (max-height: 840px) and (min-width: 901px) { #menu { padding-block: 16px; } #panel { padding: 14px 20px; } #panel section + section { margin-top: 10px; } #panel p { min-height: 0; } }
-@media (max-height: 700px) and (min-width: 901px) { #panel section + section { margin-top: 7px; } #panel h2 { margin-bottom: 5px; } #panel .car span, #panel .mode span { min-height: 38px; } }
+@media (max-height: 840px) and (min-width: 901px) { #menu { padding-block: 16px; } #panel { padding: 14px 20px; } #panel section + section { margin-top: 9px; } #panel p { min-height: 0; margin-top: 5px; } #panel h2 { margin-bottom: 5px; } .ends { display: none; } .check { min-height: 30px; } #ride { height: 24px; } #panel :is(.car, .mode) span, .row button { min-height: 38px; } .paint span { height: 38px; } }
+@media (max-height: 700px) and (min-width: 901px) { #panel section + section { margin-top: 7px; } #panel h2 { margin-bottom: 4px; } #panel :is(.car, .mode) span, #gfx .mode span, .row button { min-height: 34px; } .paint span { height: 32px; } }
 @media (max-width: 1000px) { #atlasBar p { display: none; } #atlasBar { justify-content: space-between; } }
 @media (max-width: 700px) { #where { left: 14px; bottom: 156px; } #dial { width: 160px; height: 148px; right: 10px; } #map { width: 128px; height: 128px; left: 12px; } #lap { left: 8px; } #lap .time { font-size: 30px; } #lap dl { display: none; } #stat { right: 16px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

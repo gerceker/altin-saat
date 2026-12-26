@@ -11,7 +11,7 @@ import { coastZ, heights, roadDist, streamDist, woods, gridAt, landAt, visibleGr
 import { cityGap } from './region.js';
 import { inYard } from './buildings.js';
 import { solid } from './solids.js';
-import { chunked, updateChunks } from './chunks.js';
+import { chunked, updateChunks, view } from './chunks.js';
 
 const vTmp = new THREE.Vector3();
 /* --- Örnekli (instanced) nesneler: hücrelere bölünür, görüş dışı hücreler çizilmez. far: bu uzaklıktan (m) sonra birkaç pikselden küçük kalan ayrıntı hiç çizilmez --- */
@@ -24,7 +24,7 @@ export function scatter(geo, mat, items, { cast = true, cell = 300, layer = 0, f
   return made; }
 /** Ağaçlar: yakında ayrıntılı, uzakta birkaç büyük karttan oluşan sade geometri. Uzak hâl geniş kümeler hâlinde tek çağrıda çizilir;
     kameraya yaklaşan hücre kümeden çıkar, yerine ayrıntılı ağı görünür. */
-const lods = [], LOD = 95, SUPER = 340, FOREST = 2300, DEEP = 620, WIDE = 1360, regions = new Map(); export const stats = {};
+const lods = [], LOD0 = 95, SUPER = 340, FOREST = 2300, DEEP0 = 620, WIDE = 1360, regions = new Map(); export const stats = {};
 /** En uzak hâl: 620 m'den ötedeki ağaçların bütün türleri malzeme başına tek geometriyle, 1360 m'lik bölgeler hâlinde çizilir. */
 function regionOf(kind, c) { const k = kind.key + floor(c.x / WIDE) + ',' + floor(c.z / WIDE); let R = regions.get(k); if (!R) regions.set(k, R = { kind, groups: [], im: null, dirty: false, c: new THREE.Vector3() }); return R; }
 /** Bütün kümeler hazır olunca bölgelerin ağları açılır. */
@@ -37,7 +37,7 @@ function scatterLod(near, far, mat, items, kind) { for (const t of items) solid(
 function fillFar(g) { const { im, cells } = g; let n = 0; for (const a of cells) if (!a.visible) { im.instanceMatrix.array.set(a.instanceMatrix.array, n * 16); im.instanceColor.array.set(a.instanceColor.array, n * 3); n += a.count; } g.full = im.count = n; im.visible = n > 0; im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = true; }
 /** Kameradan uzak ayrıntı hücrelerini kapatır, ağaçların ayrıntı düzeyini seçer; birkaç karede bir çağrılması yeter. */
 export function cullDistant(p) {
-  updateChunks(p);
+  updateChunks(p); const LOD = LOD0 * view.k, DEEP = DEEP0 * view.k;
   let late = null; for (const g of lods) { const d = g.c.center.distanceTo(p) - g.c.radius, want = d > (g.want ? DEEP - 60 : DEEP); if (want !== g.want) { g.want = want; g.region.dirty = true; } if (g.region.dirty && (!late || g.region.c.distanceToSquared(p) < late.c.distanceToSquared(p))) late = g.region; if (d > LOD + 60) { if (g.idle) { thin(g, d); continue; } g.idle = true; } else g.idle = false; let dirty = false; for (const a of g.cells) { const near = a.boundingSphere.center.distanceTo(p) - a.boundingSphere.radius < LOD; if (near !== a.visible) { a.visible = near; dirty = true; } } if (dirty) fillFar(g); thin(g, d); }
   if (at.distanceTo(p) > 250) { for (const R of regions.values()) if (R.dirty) fillRegion(R); } else if (late) fillRegion(late); at.copy(p); }                       // ışınlanınca hepsi birden, sürerken her seferinde bir bölge
 const at = new THREE.Vector3(1e6, 0, 0);

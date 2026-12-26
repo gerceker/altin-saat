@@ -6,6 +6,7 @@ import { scene, camera, keepDry, uTime, ATMO, HAZE } from './scene.js';
 import { asTexture, pixelCanvas } from './textures.js';
 import { DETAIL_LAYER } from './reflections.js';
 import { LIVERIES } from './rivals.js';
+import { view } from './chunks.js';
 
 const MAX = 9, KIND = { body: 0, paint: 1, tail: 2, head: 3 }, POD = 4, HINGES = 2, NEAR = 17, MID = 75, FAR = 1500;
 
@@ -83,7 +84,7 @@ export function createRivalView(carView) {
     update(cars, dt, lamps, wet) {
       if (!cars.length) { if (shown) hide(); return; } shown = true; const on = lamps > .2 ? 1 : 0; pod = damp(pod, on, 7, dt); uPod.value = pod; camera.getWorldDirection(fwd); for (const o of all) o.count = 0; let n = 0, h = 0, s = 0; hC.fill(0); for (let i = 3; i < sV.length; i += 4) sV[i] = 0;
       for (const c of cars) {
-        const F = fleet[c.spec.id], dx = c.x - camera.position.x, dy = c.y - camera.position.y, dz = c.z - camera.position.z, d = hypot(dx, dy, dz); c.near = d < 110; const behind = dx * fwd.x + dy * fwd.y + dz * fwd.z < -9, lod = d < NEAR ? 0 : d < MID ? 1 : 2; if (d > FAR || behind) continue;
+        const F = fleet[c.spec.id], dx = c.x - camera.position.x, dy = c.y - camera.position.y, dz = c.z - camera.position.z, d = hypot(dx, dy, dz); c.near = d < 110; const behind = dx * fwd.x + dy * fwd.y + dz * fwd.z < -9, lod = d < NEAR * view.k ? 0 : d < MID * view.k ? 1 : 2; if (d > FAR || behind) continue;
         root.compose(p.set(c.x, c.y, c.z), qt.setFromEuler(e.set(c.gp, c.yaw, c.gr)), one); tilt.makeRotationFromEuler(e.set(c.dive * .0034, 0, c.lean * -.0036)); m.multiplyMatrices(root, tilt);
         const B = F.body[lod], k = B.count++; B.setMatrixAt(k, m); B.setColorAt(k, col[c.paint]); B.geometry.attributes.iLamp.setXYZ(k, (c.brake ? 2.6 + lamps * 2 : on * (.5 + lamps)) + .08, on * 3.2 + .12, LIVERIES[c.paint][3]);
         if (lod < 2) { const W = F.tyre[lod]; for (const w of F.wheels) { e.set(-c.spin, 0, 0, 'YXZ'); w4.makeRotationFromEuler(e); if (w.sx < 0) { w4.makeRotationX(c.spin); w4.premultiply(tilt.makeRotationY(PI)); } if (w.front) w4.premultiply(tilt.makeRotationY(c.steer)); w4.scale(sc.set(1, w.r, w.r)); w4.setPosition(w.x, w.y, w.z); W.setMatrixAt(W.count, w4.premultiply(root)); W.geometry.attributes.iLamp.setXYZ(W.count, 0, 0, 0); W.count++; } }

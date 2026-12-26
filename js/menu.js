@@ -7,9 +7,10 @@ import { fmt } from './hud.js';
 import { ROUTES } from './routes.js';
 import { AI_DIFFICULTY_PROFILES, difficulty } from './difficulty.js';
 import { roads } from './network.js';
+import { LEVELS, software, gpuName } from './quality.js';
 import { pathOf, routeShape, kmText } from './map.js';
 
-/** @param on { car(id), mode(id), paint(i), ride(mm), muted(bool), go(), file(File), flip(), stock() } */
+/** @param on { car(id), mode(id), paint(i), ride(mm), muted(bool), quality(id), go(), file(File), flip(), stock() } */
 export function createMenu(on) {
   const radio = (name, value, label) => `<label class="${name}"><input type="radio" name="${name}" value="${value}">${label}</label>`;
   $('cars').innerHTML = Object.values(CARS).map(c => radio('car', c.id, `<span>${c.name}</span>`)).join(''); for (const c of Object.values(CARS)) if (c.off) { const e = document.querySelector(`input[name=car][value=${c.id}]`); e.disabled = true; e.parentElement.title = 'Model dosyası yüklenemedi'; }
@@ -20,6 +21,7 @@ export function createMenu(on) {
   $('paints').addEventListener('change', e => on.paint(+e.target.value));
   $('ride').addEventListener('input', e => on.ride(+e.target.value));
   $('sound').addEventListener('change', e => on.muted(!e.target.checked));
+  $('gfx').innerHTML = [['auto', 'Otomatik'], ...Object.entries(LEVELS).map(([id, q]) => [id, q.name])].map(([id, name]) => `<label class="mode"><input type="radio" name="gfx" value="${id}"><span>${name}</span></label>`).join(''); $('gfx').addEventListener('change', e => on.quality(e.target.value)); $('gfxNote').hidden = !software;
   $('go').addEventListener('click', on.go); $('again').addEventListener('click', on.again); $('quit').addEventListener('click', on.quit);
   /* Oyun modu ve yarış kurulumu */
   for (const e of document.querySelectorAll('input[name=play]')) e.addEventListener('change', () => on.play(e.value));
@@ -58,6 +60,8 @@ export function createMenu(on) {
       if (!$('go').disabled) $('go').textContent = on ? racing && same ? 'Yarışa dön' : 'Yarışı başlat' : garage && !racing ? 'Sürüşe dön' : 'Sürüşe başla'; $('again').hidden = !(on && racing && same); $('quit').hidden = !racing; for (const n of ['level', 'nextLevel']) document.querySelector(`input[name=${n}][value="${s.level}"]`).checked = true; document.querySelector(`input[name=mix][value="${+s.mix}"]`).checked = true; $('levelNote').textContent = difficulty(s.level).note; if (!on) return;
       document.querySelector(`input[name=route][value=${s.route}]`).checked = true; preview(s.route); const { T } = routeShape(s.route); $('routeTitle').textContent = r.title; $('routeNote').textContent = r.note; $('routeBest').textContent = `Tur ${kmText(T.length)}, tırmanış ${Math.round(T.climb)} m. ${best ? `En iyi turun ${fmt(best)}.` : ''}`;
       $('racers').value = s.racers; $('racersVal').textContent = `Sen + ${s.racers - 1} rakip`; $('laps').value = s.laps; $('lapsVal').textContent = `${s.laps} tur, ${kmText(T.length * s.laps)}`; },
+    /** Grafik kalitesi: seçim ve şu an kullanılan kademe. */
+    quality(choice, level) { document.querySelector(`input[name=gfx][value=${choice}]`).checked = true; $('gfxName').textContent = choice === 'auto' ? `Şu an ${LEVELS[level].name.toLowerCase()}` : ''; $('gfxName').title = gpuName; },
     /** Denetimleri ayarlarla eşitler (kısayol tuşlarıyla da değişebilirler). */
     sync(s, record, ideal) {
       const c = CARS[s.car]; $('carNote').textContent = c.note; $('credit').hidden = !c.credit; if (c.credit) { $('credit').textContent = c.credit.text; $('credit').href = c.credit.url; } const paint = s[paintKey(s.car)]; PAINTS.forEach((p, i) => { const e = document.querySelector(`input[name=paint][value="${i}"]`); if (e && p.only) e.parentElement.hidden = p.only !== s.car; }); document.querySelector(`input[name=car][value=${s.car}]`).checked = true;
