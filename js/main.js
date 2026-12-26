@@ -25,7 +25,7 @@ import { createSkids, createSmoke } from './effects.js';
 import { GameAudio } from './audio.js';
 import { createCameraRig, CAMERAS } from './camera.js';
 import { LapTimer } from './lap.js';
-import { createHud } from './hud.js';
+import { createHud, fmt } from './hud.js';
 import { createInput } from './input.js';
 import { createMenu } from './menu.js';
 import { loadStore, saveStore } from './store.js';
@@ -42,6 +42,12 @@ import { createMap, setCarIcon } from './map.js';
 import { createBeacon } from './waypoint.js';
 import { createOnFoot, PARKED } from './onfoot.js';
 import { hintAt } from './walker.js';
+import { createRace } from './race.js';
+import { levelText } from './difficulty.js';
+import { createRaceKit } from './raceKit.js';
+import { createRivalView } from './rivalView.js';
+import { createRaceHud } from './raceHud.js';
+import { routeShape } from './map.js';
 import { parseGlb, disposeModel } from './glb.js';
 
 /** Kurulan bölümün gölgelendiricilerini hemen sürücüye verir: sürücü derlerken kurulum sürer, sonda beklenmez. Işık sayısı son hâldekiyle aynı olmalıdır; henüz eklenmemiş ışıkların yerine sayıyı tutan yedekler konur. */
@@ -59,23 +65,47 @@ const env = createEnvironment(), { sky, sun, placeSun } = env, groundMat = build
 const garden = buildHouses(textures); await progress('Şehir kuruluyor…'); const city = buildCity(textures, groundMat, garden), stations = buildStations(textures, garden), harbor = buildHarbor(), extraLamps = [...city.lamps, ...stations.lamps, ...harbor.lamps]; compileAhead(); await progress('Bitkiler ekiliyor…'); const kit = buildScenery(textures, garden);
 const busy = buildDetails(kit); buildSigns(); const lamps = buildStreetLights(busy, extraLamps); camera.layers.enable(DETAIL_LAYER); compileAhead();
 await progress('Araba hazırlanıyor…');
-const carView = buildCar(), skids = createSkids(), smoke = createSmoke(), rainFx = createRain(), carLights = createCarLights(carView), reflections = createReflections(sky, carView);
+const carView = buildCar(), skids = createSkids(), smoke = createSmoke(), rainFx = createRain(), carLights = createCarLights(carView), reflections = createReflections(sky, carView), rivalView = createRivalView(carView), raceKit = createRaceKit();
 
 /* --- Oyun durumu --- */
 const store = loadStore(), { settings } = store, save = () => saveStore(store);
 const car = new Car(), lap = new LapTimer(store.records, recordKey(settings.car, settings.mode), save), audio = new GameAudio(settings.muted);
-const rig = createCameraRig(camera, car, carView), hud = createHud(car, lap), post = createPost(sun, h => { for (const o of [smoke, rainFx, carLights, lamps]) o.uH.value = h; });
+const rig = createCameraRig(camera, car, carView), hud = createHud(car, lap), post = createPost(sun, h => { for (const o of [smoke, rainFx, carLights, lamps, rivalView]) o.uH.value = h; });
 const weather = createWeather({ env, post, road, lamps, carLights, carView, rainFx, audio }); weather.set(settings.hour, settings.rain, true);
 const foot = createOnFoot({ camera, car, rig, audio, input: { walk: () => input.walk(), clear: () => input.clear() }, canvas: $('view'), say: (...a) => hud.message(...a) });
-const game = { view: 'menu', auto: false, fps: 0, wrong: 0, flow: 1, away: 0, road: track };              // view: menu | drive | garage; flow: zamanın akışı (harita açılınca yumuşakça durur); away: ana yoldan ayrı geçen süre
+const game = { view: 'menu', auto: false, fps: 0, wrong: 0, flow: 1, away: 0, road: track, podium: 0 };              // view: menu | drive | garage; flow: zamanın akışı (harita açılınca yumuşakça durur); away: ana yoldan ayrı geçen süre; podium: sonuç ekranına kalan süre
+
+/* --- Oyun modu: serbest sürüş ya da yarış --- */
+const race = createRace(car, {
+  place() { skids.cut(); rainFx.clear(); rig.snap(); },
+  count(n) { raceHud.count(n); audio.tone(440, .16); }, go() { raceHud.count(0); audio.tone(880, .55, .26); },
+  gate(n, all) { hud.message(`Kontrol noktası ${n}/${all}`, gapText(), '', 1.5); }, next(g) { raceKit.next(g); if (hud.radar.race) hud.radar.race.next = g; },
+  lap(n, t, best) { keepLap(); hud.message(n === race.laps - 1 ? 'Son tur' : `Tur ${n + 1}/${race.laps}`, `${fmt(t)}${best ? ', en iyi turun' : ''}`, best ? 'record' : '', 2.8); },
+  finish(p) { keepLap(); hud.message(p === 1 ? 'Kazandın' : `${p}. bitirdin`, '', 'record', 2); game.podium = 1.7; },
+  wrong() { hud.message('Ters yön', '', 'warn', .4); }, lost() { hud.message('Rotadan çıktın', 'R ile rotaya dön', 'warn', .4); }, hit(v) { audio.burst && audio.ctx && !audio.muted && audio.burst('lowpass', 520, .8, Math.min(.5, v * .05), .16); },
+}), raceHud = createRaceHud(race, { again: () => startRace(), free: () => { endRace(); apply({ play: 'free' }); }, carOf: r => r.me ? car.spec.short : r.spec.short });
+const sameRace = () => race.active && ['route', 'racers', 'laps', 'level'].every(k => race[k] === settings[k]);
+/** Bir sonraki sıradakiyle fark, kontrol noktası bildiriminde. */
+function gapText() { const l = race.order(), k = l.indexOf(race.me), A = l[k - 1], B = l[k + 1]; return A ? `${k + 1}. sıradasın, ${A.name} ${race.gap(A, race.me).toFixed(1).replace('.', ',')} sn önde` : B ? `Lidersin, ${B.name} ${race.gap(race.me, B).toFixed(1).replace('.', ',')} sn arkada` : ''; }
+function keepLap() { const r = store.races[race.route], b = race.me.best; if (b < Infinity && (!r.lap || b < r.lap)) { r.lap = b; save(); } }
+/** Yarışı kurar: araçlar ızgaraya, işaretler yola konur; ayarlar menüden gelir. */
+function startRace() {
+  if (foot.leave()) seated(); raceHud.show(true); raceHud.results(false); const shape = routeShape(settings.route); hud.radar.race = { path: shape.path, gates: shape.gates, next: 0, rivals: [] }; race.start(settings); raceKit.set(race.T); raceKit.next(0);
+  atlas.setTarget(null); hud.radar.target = null; beacon.at(null); atlas.route(race.route); game.podium = game.wrong = game.away = 0; lap.arm(car.q.s); highlightGate(); rig.set(rig.mode); hud.message(`${race.T.name}: ${race.T.title}`, `${race.racers} yarışçı, ${race.laps} tur, ${levelText(race.level)}`, '', 2.6); input.clear();
+}
+/** Yarışı kaldırır; oyuncu bulunduğu yerde serbest sürüşe geçer. */
+function endRace() { if (!race.active) return; race.stop(); raceKit.clear(); raceHud.show(false); rivalView.hide(); hud.radar.race = null; audio.rival = null; atlas.route(null); game.podium = 0; game.road = car.q.road; game.away = 0; lap.arm(track.query(car.x, car.z, -1, {}).s); hud.paintProgress(); highlightGate(); if (game.view === 'drive') { rig.set(rig.mode); rig.snap(); document.activeElement?.blur(); } input.clear(); }
+/** Rakiplerin sesi: en yakın olanın motoru. */
+function nearestRival() { let b = null, d = 80; for (const r of race.rivals) { const l = hypot(r.x - camera.position.x, r.z - camera.position.z); if (l < d) { d = l; b = r; } } if (!b) return null; const x = b.x - camera.position.x, z = b.z - camera.position.z, c = cos(rig.yaw), s = sin(rig.yaw), ux = x / Math.max(d, 1), uz = z / Math.max(d, 1); return { d, rpm: b.rpm, thr: b.thr, pan: clamp((x * c - z * s) / Math.max(d, 1), -1, 1) * .7, closing: (car.vx - b.tx * b.v) * ux + (car.vz - b.tz * b.v) * uz }; }
 
 /* --- Ayarlar: tek yerden uygulanır, saklanır ve arayüze yansıtılır --- */
 function apply(change = {}) {
   Object.assign(settings, change);
   if (car.spec !== CARS[settings.car]) fitCar(CARS[settings.car]);
   car.setMode(settings.mode); lap.setMode(recordKey(settings.car, settings.mode)); car.setRideHeight(settings.ride / 1000); carView.setPaint(settings.paint); audio.setMuted(settings.muted); hud.radar.full = settings.fullMap;
-  hud.setLabels({ mode: MODES[settings.mode].name, camera: CAMERAS[rig.mode], muted: settings.muted }); menu.sync(settings, lap.record, lap.ideal); panel.sync(settings); if (Object.keys(change).length) save();
+  hud.setLabels({ mode: MODES[settings.mode].name, camera: CAMERAS[rig.mode], muted: settings.muted }); menu.sync(settings, lap.record, lap.ideal); syncPlay(); panel.sync(settings); if (Object.keys(change).length) save();
 }
+const syncPlay = () => menu.race(settings, store.races[settings.route].lap, { racing: race.active, same: sameRace(), garage: game.view === 'garage' });
 /** Seçilen aracı bütün modüllere bildirir: fizik gövdesi, model, ışık yerleri, devir saati, harita işareti, kamera. Kapı ve kutu ölçülerini yaya ve yağmur car.spec'ten okur. */
 function fitCar(spec) { car.setCar(spec); car.ground(); car.savePrev(); carView.setCar(spec.id); carLights.setCar(carView.active); hud.setCar(spec); setCarIcon(spec); skids.cut(); rig.set(rig.mode, game.view === 'drive' && foot.on ? 'foot' : game.view); }
 /** Garajdan araç seçimi; yüklenmiş model varsa yerini seçilen araca bırakır. */
@@ -86,25 +116,26 @@ function setMode(id) { if (id === settings.mode) return; const mid = lap.running
 const highlightGate = () => flagMats.forEach((m, i) => { m.emissiveIntensity = i === lap.next ? .55 : 0; });
 
 /* --- Harita: M açar ve kapatır --- */
-const beacon = createBeacon(), atlas = createMap(car, { walker: () => foot.on ? foot.me : null, close: () => showMap(false), target: p => { hud.radar.target = p; beacon.at(p); if (!p) hud.message('Hedef kaldırıldı', '', '', 1.4); },
+const beacon = createBeacon(), atlas = createMap(car, { walker: () => foot.on ? foot.me : null, race: () => ({ route: race.active ? race.route : settings.route, live: race.active, want: settings.play === 'race', locked: race.active || game.view !== 'drive', next: hud.radar.race?.next, rivals: race.rivals.map(r => ({ x: r.x, z: r.z, name: r.name, color: race.color(r) })) }), close: () => showMap(false), target: p => { hud.radar.target = p; beacon.at(p); if (!p) hud.message('Hedef kaldırıldı', '', '', 1.4); },
   teleport(road, s, lat = null, name = road.name) { showMap(false); place(road, s, lat ? Math.sign(lat) : 1, lat); if (foot.on) { foot.recall(); foot.lock(); } stopLap(); hud.message(name, `Rakım ${Math.round(car.y)} m`, '', 1.8); } });
-function showMap(open) { if (open === atlas.open || game.view !== 'drive') return; if (open) atlas.show(); else atlas.hide(); $('sky').hidden = open; input.clear(); if (open) foot.unlock(); else { document.activeElement?.blur(); foot.lock(); } }
+function showMap(open, peek = false) { if (open === atlas.open || open && !peek && game.view !== 'drive') return; if (open) atlas.show(); else atlas.hide(); $('sky').hidden = open; input.clear(); if (open) foot.unlock(); else if (game.view === 'drive') { document.activeElement?.blur(); foot.lock(); } }
 /** Aracı bir yola koyar; ekrandaki iz, sprey ve kamera yeni yere uyarlanır. */
 function place(road, s, dir, lat = null) { car.reset(s, road, dir, lat); game.road = car.q.road; game.away = 0; lap.sync(track.query(car.x, car.z, -1, {}).s); skids.cut(); rainFx.clear(); rig.snap(); }
 /** Ana yoldan ayrılınca ya da ışınlanınca süren tur sayılmaz; çizgiden yeniden başlar. */
 function stopLap() { const was = lap.running; lap.arm(track.query(car.x, car.z, -1, {}).s); hud.paintProgress(); highlightGate(); return was; }
 
 /** F ya da E: arabadan iner, yanındaysa geri biner. */
-function swap() { if (foot.on) { foot.in(); return; } if (!foot.out()) return; const was = stopLap(); $('hud').classList.add('foot'); weather.hold = true; game.wrong = 0; hud.radar.full = false; hud.message('Yaya', was ? 'Tur durdu, çizgiden yeniden başlar' : '', '', 1.8); }
+function swap() { if (race.active) { hud.message('Yarışta arabadan inilmez', '', '', 1.4); return; } if (foot.on) { foot.in(); return; } if (!foot.out()) return; const was = stopLap(); $('hud').classList.add('foot'); weather.hold = true; game.wrong = 0; hud.radar.full = false; hud.message('Yaya', was ? 'Tur durdu, çizgiden yeniden başlar' : '', '', 1.8); }
 function seated() { $('hud').classList.remove('foot'); weather.hold = false; hud.radar.full = settings.fullMap; input.clear(); }
 
 function drive() { // başlat ya da garajdan dön
   if ($('go').disabled || game.view === 'drive') return;
-  if (game.view === 'menu') { car.reset(START_S - 40); lap.arm(car.q.s); skids.cut(); rainFx.clear(); hud.paintProgress(); highlightGate(); hud.message('Hazır', 'W ya da ↑ ile kalk', '', 3); camera.fov = 46; rig.snap(); }
-  game.view = 'drive'; smoke.visible = true; rig.set(rig.mode, foot.on ? 'foot' : 'drive'); menu.show(false); panel.place(true); $('hud').classList.add('on'); audio.start(); input.clear(); foot.lock();
+  const racing = settings.play === 'race', first = game.view === 'menu', fresh = racing && !sameRace(); if (!racing) endRace();
+  if (first && !racing) { car.reset(START_S - 40); lap.arm(car.q.s); skids.cut(); rainFx.clear(); hud.paintProgress(); highlightGate(); hud.message('Hazır', 'W ya da ↑ ile kalk', '', 3); camera.fov = 46; rig.snap(); }
+  game.view = 'drive'; smoke.visible = true; if (first) camera.fov = 46; rig.set(rig.mode, foot.on ? 'foot' : race.state === 'done' && !fresh ? 'garage' : 'drive'); menu.show(false); panel.place(true); $('hud').classList.add('on'); audio.start(); if (fresh) startRace(); else if (race.state === 'done') raceHud.results(true); input.clear(); foot.lock();
 }
-function garage() { foot.unlock(); game.view = 'garage'; smoke.visible = false;                      // donmuş duman aracı kapatmasın
-  car.rough = car.hit = 0; rig.orbit = 0; rig.set(rig.mode, 'garage'); panel.place(false); $('hud').classList.remove('on'); menu.sync(settings, lap.record, lap.ideal); menu.show(true, true); input.clear(); }
+function garage() { foot.unlock(); raceHud.results(false); game.view = 'garage'; smoke.visible = false;                      // donmuş duman aracı kapatmasın
+  car.rough = car.hit = 0; rig.orbit = 0; rig.set(rig.mode, 'garage'); panel.place(false); $('hud').classList.remove('on'); menu.sync(settings, lap.record, lap.ideal); syncPlay(); menu.show(true, true); input.clear(); }
 
 /* --- Kullanıcının GLB dosyası: yerleşik aracın yerine görünür, fiziği seçili araçtan gelir --- */
 let model = null, loading = false;                                                                  // { name, buffer, flip }
@@ -123,13 +154,13 @@ async function openModel(file) {
   showModel(false, { name: file.name, buffer: await file.arrayBuffer() });
 }
 
-const menu = createMenu({ car: setCar, mode: setMode, paint: i => apply({ paint: i }), ride: mm => apply({ ride: mm }), muted: m => apply({ muted: m }), go: drive, file: openModel, flip: () => showModel(!model.flip), stock: () => { swapModel(null); model = null; menu.model({}); } });
+const menu = createMenu({ car: setCar, mode: setMode, paint: i => apply({ paint: i }), ride: mm => apply({ ride: mm }), muted: m => apply({ muted: m }), go: drive, play: play => apply({ play }), setup: o => apply(o), again: () => { endRace(); drive(); }, quit: () => { endRace(); apply({ play: 'free' }); }, map: () => showMap(true, true), file: openModel, flip: () => showModel(!model.flip), stock: () => { swapModel(null); model = null; menu.model({}); } });
 const panel = createSkyPanel({ rain: rain => setSky({ rain }), hour: (hour, dragging) => setSky({ hour }, dragging) }, () => game.view === 'drive');
 const toggleMute = () => apply({ muted: !settings.muted });
 $('mute').addEventListener('click', e => { toggleMute(); e.currentTarget.blur(); });
 
 const COMMANDS = {
-  KeyR() { const T = car.q.road, facing = -sin(car.yaw) * car.q.tx - cos(car.yaw) * car.q.tz; place(T, car.q.s, T === track || facing > 0 ? 1 : -1); },                       // tali yolda gidilen yön korunur
+  KeyR() { if (race.active) { race.recover(); return; } const T = car.q.road, facing = -sin(car.yaw) * car.q.tx - cos(car.yaw) * car.q.tz; place(T, car.q.s, T === track || facing > 0 ? 1 : -1); },                       // tali yolda gidilen yön korunur
   KeyC() { rig.set((rig.mode + 1) % CAMERAS.length); rig.snap(); apply(); },
   KeyL() { carView.lights = !carView.lights; },
   KeyP() { apply({ paint: (settings.paint + 1) % PAINTS.length }); },
@@ -145,7 +176,7 @@ const ON_FOOT = { KeyL() { if (foot.near) COMMANDS.KeyL(); }, KeyR() { foot.reca
 COMMANDS.KeyF = COMMANDS.KeyE = ON_FOOT.KeyF = ON_FOOT.KeyE = swap;
 const input = createInput(code => {
   if (code === 'KeyV') return toggleMute();
-  if (atlas.open) { if (code === 'KeyM' || !atlas.key(code) && code === 'Escape') showMap(false); return; }
+  if (atlas.open) { if (code === 'Enter') return; if (code === 'KeyM' || !atlas.key(code) && code === 'Escape') showMap(false); return; }
   if (game.view === 'drive') return (foot.on ? ON_FOOT : COMMANDS)[code]?.();
   if (/^Digit[123]$/.test(code)) COMMANDS[code]();
   else if (code === 'Enter' && !document.activeElement?.closest('button') || game.view === 'garage' && (code === 'KeyG' || code === 'Escape')) drive();
@@ -180,26 +211,27 @@ function frame(now) {
 
   game.flow = atlas.open ? Math.max(0, game.flow - dt * 4) : Math.min(1, game.flow + dt * 4); const mapped = game.flow === 0;
   if (!paused && !mapped) {
-    const inp = playing && foot.on ? PARKED : playing && !game.auto ? input.read() : autopilot(car, car.q.road); acc += dt * game.flow;
+    const inp = playing && race.active ? race.input() || input.read() : playing && foot.on ? PARKED : playing && !game.auto ? input.read() : autopilot(car, car.q.road); acc += dt * game.flow;
     while (acc >= STEP) {
       car.savePrev(); car.step(STEP, inp); acc -= STEP;
-      if (playing && car.q.road === track) { const ev = lap.update(STEP, car.q.s); if (ev) { hud.lapEvent(ev); highlightGate(); } }
+      if (playing && !race.active && car.q.road === track) { const ev = lap.update(STEP, car.q.s); if (ev) { hud.lapEvent(ev); highlightGate(); } }
     }
     if (!Number.isFinite(car.x + car.z + car.yaw + car.vx + car.yawRate)) place(track, lap.prevS || START_S, 1);   // emniyet
     skids.update(car); smoke.update(car, dt); harbor.cones.update(car, dt * game.flow, floorAt); car.hit = damp(car.hit, 0, 7, dt); car.thump = damp(car.thump, 0, 26, dt); audio.near = smooth(70, 6, riverAt(foot.on ? foot.me.x : car.x, foot.on ? foot.me.z : car.z).d);
-    if (playing) { if (foot.update(dt * game.flow)) seated(); roam(dt); }
+    if (playing) { if (foot.update(dt * game.flow)) seated(); if (race.active) race.update(dt * game.flow, weather.wet); else roam(dt); }
+    if (game.podium > 0 && (game.podium -= dt) <= 0) { rig.orbit = 0; rig.set(rig.mode, 'garage'); raceHud.results(true); }
   }
-  carView.sync(car, acc / STEP, dt, clock); const walking = playing && foot.on; if (walking) foot.view(dt, clock); else rig.update(dt, clock, game.view); rainFx.hint = walking ? hintAt(foot.me) : null; camera.updateMatrixWorld(); weather.update(car, camera, dt, !paused && !mapped, !carView.inside.visible); audio.update(car, !playing || atlas.open, walking ? foot.ear : null); beacon.update(clock, camera);
+  carView.sync(car, acc / STEP, dt, clock); const walking = playing && foot.on; if (walking) foot.view(dt, clock); else rig.update(dt, clock, raceHud.open ? 'garage' : game.view); rainFx.hint = walking ? hintAt(foot.me) : null; camera.updateMatrixWorld(); weather.update(car, camera, dt, !paused && !mapped, !carView.inside.visible); if (race.active) { rivalView.update(race.rivals, dt, Math.max(weather.sky.dark, weather.sky.gold * .5), weather.wet); raceKit.guide(race.me.i, car.speed, race.profile(), race.state !== 'done', weather.sky.dark); audio.rival = nearestRival(); } audio.update(car, !playing || atlas.open, walking ? foot.ear : null); beacon.update(clock, camera);
 
   const p = walking ? foot.me : carView.root.position, ahead = playing ? 38 : 0, look = walking ? foot.me.yaw : rig.yaw; placeSun(focus.set(p.x - sin(look) * ahead, p.y, p.z - cos(look) * ahead)); sky.position.copy(camera.position);
   if (playing) {
-    game.wrong = !walking && car.q.road === track && !mapped && car.vx * car.q.tx + car.vz * car.q.tz < -4 && car.gear > 0 ? game.wrong + dt : 0; if (game.wrong > 1) hud.message('Ters yön', '', 'warn', .4);
-    hud.update(dt, walking ? foot.me : null); hud.prompt(atlas.open ? '' : foot.prompt());
+    game.wrong = !race.active && !walking && car.q.road === track && !mapped && car.vx * car.q.tx + car.vz * car.q.tz < -4 && car.gear > 0 ? game.wrong + dt : 0; if (game.wrong > 1) hud.message('Ters yön', '', 'warn', .4);
+    hud.update(dt, walking ? foot.me : null); hud.prompt(atlas.open || race.active ? '' : foot.prompt()); if (race.active) { hud.radar.race.rivals = race.rivals.map(r => ({ x: r.x, z: r.z, color: race.color(r) })); raceHud.update(dt); }
   }
   if (tick++ % 6 === 0) cullDistant(camera.position);
   reflections.update(); post.render(dt, reducedMotion || !playing || walking ? 0 : smooth(28, 85, car.speed) * .06);
   const fps = post.measure(raw); if (fps) { game.fps = fps; hud.setFps(fps); if (fps < 50 && raw < .5 && clock > 4) reflections.interval = Math.min(reflections.interval + 1, 4); }   // yavaş kartta yansıma seyrekleşir
 }
-await progress('Işıklar yakılıyor…'); camera.fov = 45; carView.sync(car, 1, 0, 0); await warmUp(); atlas.prepare(); rig.set(0, 'menu'); fitCar(CARS[settings.car]); apply(); menu.ready(); highlightGate();
-window.__game = { car, game, lap, track, checkpoints, camera, renderer, scene, carView, settings, store, rig, Car, CARS, setCar, MODES, PAINTS, autopilot, GameAudio, LapTimer, audio, weather, net, roads, crossings, viewpoints, river, stats, atlas, showMap, foot, swap, getGroundHeight };   // konsoldan inceleme ve test için
+await progress('Işıklar yakılıyor…'); camera.fov = 45; carView.sync(car, 1, 0, 0); await warmUp(); atlas.prepare(); rig.set(0, 'menu'); fitCar(CARS[settings.car]); apply(); menu.ready(); syncPlay(); highlightGate();
+window.__game = { car, game, lap, track, checkpoints, camera, renderer, scene, carView, settings, store, rig, Car, CARS, setCar, MODES, PAINTS, autopilot, GameAudio, LapTimer, audio, weather, net, roads, crossings, viewpoints, river, stats, atlas, showMap, race, raceKit, rivalView, startRace, endRace, foot, swap, getGroundHeight };   // konsoldan inceleme ve test için
 requestAnimationFrame(frame);

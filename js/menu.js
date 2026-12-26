@@ -4,6 +4,10 @@ import { MODES } from './physics.js';
 import { CARS } from './cars.js';
 import { PAINTS } from './carBuilder.js';
 import { fmt } from './hud.js';
+import { ROUTES } from './routes.js';
+import { AI_DIFFICULTY_PROFILES, difficulty } from './difficulty.js';
+import { roads } from './network.js';
+import { pathOf, routeShape, kmText } from './map.js';
 
 /** @param on { car(id), mode(id), paint(i), ride(mm), muted(bool), go(), file(File), flip(), stock() } */
 export function createMenu(on) {
@@ -16,7 +20,17 @@ export function createMenu(on) {
   $('paints').addEventListener('change', e => on.paint(+e.target.value));
   $('ride').addEventListener('input', e => on.ride(+e.target.value));
   $('sound').addEventListener('change', e => on.muted(!e.target.checked));
-  $('go').addEventListener('click', on.go);
+  $('go').addEventListener('click', on.go); $('again').addEventListener('click', on.again); $('quit').addEventListener('click', on.quit);
+  /* Oyun modu ve yarış kurulumu */
+  for (const e of document.querySelectorAll('input[name=play]')) e.addEventListener('change', () => on.play(e.value));
+  $('routes').innerHTML = ROUTES.map(r => radio('route', r.id, `<span>${r.name}<small>${r.km.toFixed(1).replace('.', ',')} km</small></span>`)).join(''); $('routes').addEventListener('change', e => on.setup({ route: e.target.value }));
+  $('racers').addEventListener('input', e => on.setup({ racers: +e.target.value })); $('laps').addEventListener('input', e => on.setup({ laps: +e.target.value })); $('routeMap').addEventListener('click', on.map);
+  for (const [id, name] of [['levels', 'level'], ['nextLevels', 'nextLevel']]) { $(id).innerHTML = AI_DIFFICULTY_PROFILES.map(p => `<label class="level"><input type="radio" name="${name}" value="${p.id}"><span>${p.name}<small>${p.tag}</small></span></label>`).join(''); $(id).addEventListener('change', e => on.setup({ level: +e.target.value })); }
+  let drawn = ''; const web = roads.map(pathOf);
+  /** Parkurun küçük resmi: bütün yollar soluk, tur parlak; başlangıç kırmızı. */
+  function preview(id) { if (drawn === id) return; drawn = id; const cv = $('routeView'), g = cv.getContext('2d'), { T, path } = routeShape(id), W = cv.width, H = cv.height, x0 = Math.min(...T.px), x1 = Math.max(...T.px), z0 = Math.min(...T.pz), z1 = Math.max(...T.pz), k = Math.min((W - 70) / (x1 - x0), (H - 60) / (z1 - z0)); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(k, 0, 0, k, W / 2 - (x0 + x1) / 2 * k, H / 2 - (z0 + z1) / 2 * k); g.lineJoin = g.lineCap = 'round';
+    g.strokeStyle = 'rgba(255,255,255,.20)'; g.lineWidth = 4 / k; for (const p of web) g.stroke(p); g.strokeStyle = '#4db4ff'; g.lineWidth = 7 / k; g.stroke(path); const dot = (i, r, c) => { g.beginPath(); g.arc(T.px[i], T.pz[i], r / k, 0, 7); g.fillStyle = c; g.fill(); }; T.gates.forEach((i, n) => n && dot(i, 6, '#fff')); dot(0, 11, '#fff'); dot(0, 8, '#ff5b45');
+    const i = T.at(Math.round(60 / k / T.ds * .6)), a = 15 / k; g.fillStyle = '#ff5b45'; g.beginPath(); g.moveTo(T.px[i] + T.tx[i] * a, T.pz[i] + T.tz[i] * a); g.lineTo(T.px[i] - T.tx[i] * a * .6 - T.tz[i] * a * .8, T.pz[i] - T.tz[i] * a * .6 + T.tx[i] * a * .8); g.lineTo(T.px[i] - T.tx[i] * a * .6 + T.tz[i] * a * .8, T.pz[i] - T.tz[i] * a * .6 - T.tx[i] * a * .8); g.fill(); }
 
   /* GLB: düğmeyle seçilir ya da pencerenin herhangi bir yerine bırakılır */
   $('glbPick').addEventListener('click', () => $('glb').click());
@@ -34,10 +48,16 @@ export function createMenu(on) {
       $('glbName').textContent = name; $('glbNote').textContent = note; $('glbNote').classList.toggle('warn', error); $('glbPick').disabled = busy; $('glbPick').textContent = busy ? 'Yükleniyor…' : 'GLB Yükle'; $('glbFlip').hidden = $('glbStock').hidden = !custom; $('glbFlip').disabled = $('glbStock').disabled = busy; },
     show(visible, garage = false) {
       const m = $('menu'); m.classList.toggle('off', !visible); m.inert = !visible; m.classList.toggle('garage', garage);
-      if (garage) { $('title').textContent = 'Garaj'; $('intro').textContent = 'Oyun duraklatıldı. Ayarlar hemen araca uygulanır.'; $('go').textContent = 'Sürüşe dön'; }
+      if (garage) { $('title').textContent = 'Garaj'; $('intro').textContent = 'Oyun duraklatıldı. Ayarlar hemen araca uygulanır.'; }
       if (visible) $('go').focus({ preventScroll: true }); else document.activeElement?.blur();
     },
-    ready() { $('go').disabled = false; $('go').textContent = 'Sürüşe başla'; $('panel').hidden = false; $('go').focus({ preventScroll: true }); },
+    ready() { $('go').disabled = false; $('panel').hidden = $('plays').hidden = false; $('go').focus({ preventScroll: true }); },
+    /** Oyun modu bölümü. racing: süren bir yarış var; same: kurulumu değişmemiş; garage: garajdan bakılıyor. */
+    race(s, best, { racing, same, garage }) {
+      const on = s.play === 'race', r = ROUTES.find(r => r.id === s.route); document.querySelector(`input[name=play][value=${s.play}]`).checked = true; $('menu').classList.toggle('race', on); $('setup').hidden = !on;
+      if (!$('go').disabled) $('go').textContent = on ? racing && same ? 'Yarışa dön' : 'Yarışı başlat' : garage && !racing ? 'Sürüşe dön' : 'Sürüşe başla'; $('again').hidden = !(on && racing && same); $('quit').hidden = !racing; for (const n of ['level', 'nextLevel']) document.querySelector(`input[name=${n}][value="${s.level}"]`).checked = true; $('levelNote').textContent = difficulty(s.level).note; if (!on) return;
+      document.querySelector(`input[name=route][value=${s.route}]`).checked = true; preview(s.route); const { T } = routeShape(s.route); $('routeTitle').textContent = r.title; $('routeNote').textContent = r.note; $('routeBest').textContent = `Tur ${kmText(T.length)}, tırmanış ${Math.round(T.climb)} m. ${best ? `En iyi turun ${fmt(best)}.` : ''}`;
+      $('racers').value = s.racers; $('racersVal').textContent = `Sen + ${s.racers - 1} rakip`; $('laps').value = s.laps; $('lapsVal').textContent = `${s.laps} tur, ${kmText(T.length * s.laps)}`; },
     /** Denetimleri ayarlarla eşitler (kısayol tuşlarıyla da değişebilirler). */
     sync(s, record, ideal) {
       const c = CARS[s.car]; $('carNote').textContent = c.note; document.querySelector(`input[name=car][value=${s.car}]`).checked = true;

@@ -103,14 +103,14 @@ export function buildCar() {
   const dry = o => o.traverse(n => { if (n.isMesh) for (const m of [n.material].flat()) keepDry(m); }); dry(root); paints.forEach(keepDry);                  // araba, çevrenin ıslanma koyulaşmasına girmez
   /** Seçili aracın parçalarını gösterir; own yanlışsa (yüklenen model) hepsi gizlenir. */
   const show = own => { for (const c of Object.values(fleet)) { const on = c === active; c.group.visible = own && on; if (!on) c.inside.visible = false; for (const w of c.wheels) { w.pivot.visible = own && on; w.spot.visible = on; } } };
-  return { root, body, fleet, get active() { return active; }, get inside() { return active.inside; }, get cabinGrp() { return active.cabinGrp; }, get deck() { return active.deck; }, lights: false, lamps: { beam, glow, tail: M.tail, head: M.head, pods, get body() { return active.group; } },
+  return { root, body, fleet, mirrors: [], get active() { return active; }, get inside() { return active.inside; }, get cabinGrp() { return active.cabinGrp; }, get deck() { return active.deck; }, lights: false, lamps: { beam, glow, tail: M.tail, head: M.head, led: M.led, pods, get body() { return active.group; } },
     /** Garajdan araç seçimi. İki araç da sahnede durur, yalnızca görünürlük değişir: geçişte derleme ve takılma olmaz. */
     setCar(id) { active = fleet[id]; const [, nose, tail] = active.spec.box, k = (nose + tail) / 4.5; for (const o of under) { o.position.z = (tail - nose) / 2 + .02; o.scale.z = k; } show(!custom); },
     setPaint(i) { for (const o of painted) o.material = paints[i]; },
     /** Yerleşik aracın yerine yüklenen modeli koyar; null verilirse yerleşik araç geri gelir. Eski modeli döndürür. */
     setModel(m) { const old = custom; old?.group.removeFromParent(); custom = m; if (m) { dry(m.group); reflect(m.group); body.add(m.group); } return old; },
-    /** Boya, cam ve jantların çevre yansıması. */
-    setEnvironment(tex) { envTex = tex; for (const m of [...paints, M.glass, M.smoke, M.lens, M.gloss, M.rim, M.lip, M.pipe, M.carbon, M.rimD, M.caliperD, M.lensR, M.lensA, M.refl, M.badge]) { m.envMap = tex; m.needsUpdate = true; } if (custom) reflect(custom.group); },
+    /** Boya, cam ve jantların çevre yansıması. mirrors: aynı yansımayı kullanan öteki malzemeler (rakip araçlar). */
+    setEnvironment(tex) { envTex = tex; for (const m of [...paints, M.glass, M.smoke, M.lens, M.gloss, M.rim, M.lip, M.pipe, M.carbon, M.rimD, M.caliperD, M.lensR, M.lensA, M.refl, M.badge, ...this.mirrors]) { m.envMap = tex; m.needsUpdate = true; } if (custom) reflect(custom.group); },
     /** Fizik durumunu (iki adım arası ara değerle) modele uygular. */
     sync(car, k, dt, t) {
       const p = car.prev, mix = n => lerp(p[n], car[n], k), yaw = p.yaw + wrapPi(car.yaw - p.yaw) * k;

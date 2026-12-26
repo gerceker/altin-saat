@@ -7,6 +7,8 @@ export function obstacle(x, z, hx, hz, yaw = 0, y = 0, h = 4) {
   const o = { x, z, hx, hz, c: cos(yaw), s: sin(yaw), y, top: y + h, r: hypot(hx, hz) }, R = o.r + 3.2;
   for (let i = floor((x - R) / CELL); i <= floor((x + R) / CELL); i++) for (let j = floor((z - R) / CELL); j <= floor((z + R) / CELL); j++) { const k = key(i, j); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(o); }
   return o; }
+/** Geçici engel (yarış barikatı) kaldırılır. */
+export function removeObstacle(o) { for (const [k, l] of cells) { const i = l.indexOf(o); if (i >= 0) { l.splice(i, 1); if (!l.length) cells.delete(k); } } }
 export const obstaclesAt = (x, z) => cells.get(key(floor(x / CELL), floor(z / CELL))) || NONE;
 
 const hit = { nx: 0, nz: 0, pen: 0, px: 0, pz: 0 };

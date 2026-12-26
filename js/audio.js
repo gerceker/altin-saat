@@ -11,7 +11,7 @@ function wave(ctx, n, amp, seed) {
 const firing = k => k % 8 === 0 ? 1 : k % 4 === 0 ? .42 : k % 2 === 0 ? .10 : .045;    // ateşleme sırası ve ara düzenler
 
 export class GameAudio {
-  constructor(muted = false) { this.muted = muted; this.ctx = null; this.rain = this.wet = this.near = 0; }
+  constructor(muted = false) { this.muted = muted; this.ctx = null; this.rain = this.wet = this.near = 0; this.rival = null; }
 
   /** Tarayıcı kuralı gereği ilk kullanıcı etkileşiminde çağrılır. (ctx dışarıdan verilebilir: çevrimdışı test.) */
   start(ctx = null) {
@@ -38,6 +38,9 @@ export class GameAudio {
 
     /* Hibrit araçta elektrik motorlarının hızla incelen vınlaması */
     this.volt = gain(0, this.carBus); this.volts = [1, 2.02].map((m, i) => { const o = c.createOscillator(), g = gain(i ? .3 : 1, this.volt); o.frequency.value = 200; o.connect(g); o.start(); return { o, m }; });
+
+    /* En yakın rakip: aynı motor dalgası, uzaklıkla kısılan ve yana kayan ayrı bir ses */
+    this.rPan = c.createStereoPanner ? c.createStereoPanner() : c.createGain(); this.rPan.connect(this.master); this.rGain = gain(0, this.rPan); this.rLP = filter('lowpass', 900, .7, this.rGain); this.rOsc = osc(bright, this.rLP, 5);
 
     /* Gürültü kaynağı paylaşılır; her katman kendi süzgecinden geçer */
     const buf = this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0), r = rng(77); for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1;
@@ -92,6 +95,7 @@ export class GameAudio {
     set(this.squeal.gain, sq * .42); set(this.scrub.g.gain, sq * .34); set(this.scrub.b.frequency, 1100 + min(slide, 25) * 40);
     set(this.gravel.g.gain, loose / 4 * smooth(2, 22, s.speed) * .5); set(this.thud.g.gain, min(1.2, s.rough * .5 + s.hit * .2 + (s.thump || 0) * .7), .015);
     set(this.echo.gain, s.bridge ? .55 : 0, .12); set(this.stream.g.gain, this.near * .10 + min(1, (s.water || 0) * 8) * smooth(1, 14, v) * .5, .1);
+    { const r = this.rival, k = r ? smooth(75, 4, r.d) : 0; set(this.rGain.gain, r ? k * k * (.10 + r.thr * .12) : 0, .07); if (r) { set(this.rOsc.frequency, r.rpm / 120 * (1 + clamp(r.closing, -60, 60) / 340), .04); set(this.rLP.frequency, 350 + 3200 * k * (.4 + r.thr * .6), .06); if (this.rPan.pan) set(this.rPan.pan, r.pan, .06); } }
     set(this.shower.g.gain, this.rain * .045, .3); set(this.hiss.g.gain, this.wet * smooth(4, 45, v) * .16);
   }
 
@@ -105,6 +109,8 @@ export class GameAudio {
     const c = this.ctx, t = c.currentTime + at, o = c.createOscillator(), g = c.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .004); g.gain.exponentialRampToValueAtTime(1e-4, t + len); o.connect(g); g.connect(this.master); o.start(t); o.stop(t + len + .02);
   }
+  /** Geri sayım: üç kısa, bir uzun ve tiz ton. */
+  tone(f, len, vol = .22) { if (!this.ctx || this.muted) return; const c = this.ctx, t = c.currentTime, g = c.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .008); g.gain.setValueAtTime(vol, t + len * .7); g.gain.exponentialRampToValueAtTime(1e-4, t + len); g.connect(this.master); for (const [m, k] of [[1, 1], [2, .25]]) { const o = c.createOscillator(), a = c.createGain(); a.gain.value = k; o.frequency.value = f * m; o.connect(a); a.connect(g); o.start(t); o.stop(t + len + .02); } }
   /** Adım. surf: asphalt | bridge | gravel | grass | water; force: 1 = olağan. */
   step(surf, force = 1) {
     if (!this.ctx || this.muted) return; const v = force * (2.7 + Math.random() * .9), k = .88 + Math.random() * .24, wet = this.wet;

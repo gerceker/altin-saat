@@ -28,6 +28,8 @@ export function createOnFoot({ camera, car, rig, audio, input, canvas, say }) {
     in() { if (!this.near) return false; this.unlock(); start('in', 1.0); rig.snap(); audio.door(true); return true; },
     /** Araba ışınlanınca ya da R ile: kapının yanına. */
     recall() { trip = null; beside(); input.clear(); },
+    /** Geçişsiz olarak arabaya döner (yarış başlarken). */
+    leave() { if (!this.on) return false; trip = null; this.on = false; this.unlock(); return true; },
     /** Girdi ve hareket; bindirme bitince true döner. */
     update(dt) {
       still = car.speed < SLOW ? still + dt : 0; if (!this.on) return false;
