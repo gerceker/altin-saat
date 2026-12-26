@@ -5,9 +5,13 @@ import { sin, cos, min, max, exp, atan2, clamp, damp, smooth, wrapPi, reducedMot
 import { net } from './network.js';
 import { getGroundHeight } from './terrain.js';
 import { obstaclesAt } from './obstacles.js';
+import { ATMO } from './scene.js';
 
 export const CAMERAS = ['Takip', 'Kaput', 'Kokpit'];
 const HOLD = 1.2, TURN = [Math.PI, 1.2, 1.9], LOW = [-.18, -.35, -.5], HIGH = [1.15, .3, .45];   // bırakınca bekleme (sn); kameraya göre en çok yana, yukarı ve aşağı bakış (rad)
+
+/** Menü kadrajları: aracın çevresindeki uzaklık (m), kameranın sağa ve aşağı kayması (rad); araç panellerin arasında kalır. */
+const FRAMES = { car: [5.9, -.10, -.085], mode: [8.6, 0, -.165], setup: [7.0, 0, -.03], pause: [6.2, .14, 0], result: [5.4, -.16, 0] };
 
 /** Kamera ile araç arasında duvar ya da konteyner varsa kamerayı önüne çeker: açık kalan uzaklık. */
 function clearance(x, z, y, sx, sz, d) {
@@ -20,9 +24,15 @@ function hop(x, z, y) {
   return h;
 }
 
+/** Showroom kamerası ile araç arasına alçak bir engel (park etmiş araba) giriyor mu? */
+function crowded(x, z, y, sx, sz, d) {
+  for (let l = 2.4; l < d + .9; l += .6) { const px = x + sx * l, pz = z + sz * l; for (const o of obstaclesAt(px, pz)) { if (o.r < .8 || o.top - o.y >= 2 || o.top < y + .9) continue; const dx = px - o.x, dz = pz - o.z; if (Math.abs(dx * o.c - dz * o.s) < o.hx + .7 && Math.abs(dx * o.s + dz * o.c) < o.hz + .7) return true; } }
+  return false;
+}
+
 export function createCameraRig(camera, car, carView) {
   const eye = new THREE.Vector3(), look = new THREE.Vector3(), q = {};
-  const rig = { mode: 0, yaw: car.yaw, y: car.y, lag: 0, shake: 0, orbit: 0, held: false, idle: 0, turn: 0, tilt: 0, toTurn: 0, toTilt: 0,
+  const rig = { mode: 0, yaw: car.yaw, y: car.y, lag: 0, shake: 0, orbit: 0, frame: 'car', push: 0, lift: 0, rivals: [], side: -.8, dist: 5.9, sx: 0, sy: 0, held: false, idle: 0, turn: 0, tilt: 0, toTurn: 0, toTilt: 0,
     /** Kameranın baktığı yön (dünya açısı). */
     get heading() { return this.yaw + this.turn; },
     /** Sürüklemeyle bakış; a sola, b yukarıdan bakışa doğru (rad). */
@@ -36,6 +46,8 @@ export function createCameraRig(camera, car, carView) {
     },
     /** İç kamerada kabin gizlenir, kokpit görünür. */
     set(n, view = 'drive') { if (n !== this.mode) this.straighten(); this.mode = n; const cockpit = n === 2 && view === 'drive'; carView.inside.visible = cockpit; carView.cabinGrp.visible = carView.deck.visible = !cockpit; camera.near = view === 'foot' ? .1 : n && view === 'drive' ? .06 : .3; },
+    /** Yeni araç seçilince kamera geriden yumuşakça yaklaşır. */
+    focus() { this.push = reducedMotion ? 0 : 1; },
     snap() { this.yaw = car.yaw; this.y = car.y; this.lag = 0; this.straighten(); },
     update(dt, t, view) {
       const v = car.speed, r = carView.root, yaw = r.rotation.y; let fov;
@@ -44,11 +56,11 @@ export function createCameraRig(camera, car, carView) {
 
       if (view === 'drive') this.easeLook(dt); const { turn, tilt } = this;
       if (view !== 'drive') {
-        this.orbit += dt * (reducedMotion ? 0 : view === 'garage' ? .16 : .1);
-        const a = view === 'garage' ? yaw + 2.5 + this.orbit : yaw + 2.55 + sin(this.orbit * 1.3) * .75, d = view === 'garage' ? 5.4 : 6.0;
-        eye.set(r.position.x - sin(a) * d, r.position.y + 1.25 + .3 * sin(this.orbit * 2), r.position.z - cos(a) * d); net.query(eye.x, eye.z, car.hint, q); eye.y = max(eye.y, q.y + .7); camera.position.copy(eye); fov = 45;
-        // Aracı panelin solunda tut
-        look.set(r.position.x, r.position.y + .35, r.position.z); camera.lookAt(look); if (camera.aspect > 1.2) camera.rotateY(-.16);
+        /* Showroom: aracın güneş gören ön çaprazında ağır ağır süzülür */
+        this.orbit += reducedMotion ? 0 : dt * .16; this.push = damp(this.push, 0, 2.2, dt); const [D, X, Y] = FRAMES[this.frame], wide = camera.aspect > 1.2, far = clamp(1.72 / camera.aspect, 1, 1.5), high = Y + min(0, -.17 - Y) * min(1, (far - 1) / .35), lit = s => -sin(yaw + s) * ATMO[0] - cos(yaw + s) * ATMO[2], want = lit(.8) > lit(-.8) + .1 ? .8 : lit(-.8) > lit(.8) + .1 ? -.8 : Math.sign(this.side) * .8; this.side = damp(this.side, want, 1.2, dt);
+        this.dist = damp(this.dist, wide ? D * far : 12.6, 2.6, dt); this.sx = damp(this.sx, wide ? X : 0, 2.6, dt); this.sy = damp(this.sy, wide ? high : -.21, 2.6, dt); const a = yaw + this.side + sin(this.orbit) * .62 + this.push * .5, near = crowded(r.position.x, r.position.z, r.position.y, -sin(a), -cos(a), this.dist) || this.rivals.some(o => { const x = o.x - r.position.x, z = o.z - r.position.z, t = clamp(-x * sin(a) - z * cos(a), 0, this.dist); return t > 1.5 && Math.hypot(x + sin(a) * t, z + cos(a) * t) < 3; }), h = 1.15 + .25 * sin(this.orbit * 1.7) + (this.lift = damp(this.lift, near ? 2.2 : 0, 3, dt)), d = clearance(r.position.x, r.position.z, r.position.y + h, -sin(a), -cos(a), this.dist + this.push * 1.8);
+        eye.set(r.position.x - sin(a) * d, r.position.y + h, r.position.z - cos(a) * d); net.query(eye.x, eye.z, car.hint, q); eye.y = hop(eye.x, eye.z, max(eye.y, q.y + .7)); camera.position.copy(eye); fov = 42;
+        camera.lookAt(look.set(r.position.x, r.position.y + .5, r.position.z)); camera.rotateX(this.sy); camera.rotateY(this.sx);
       } else if (this.mode === 0) {
         // Gövde ile hız vektörü arasında bir yöne gecikmeli yönelir: driftte aracın yanı görünür
         const slip = v > 5 && car.vf > 0 ? clamp(atan2(-car.vr, car.vf), -.7, .7) * .6 : 0; this.yaw += wrapPi(yaw + slip - this.yaw) * (1 - exp(-6.5 * dt));

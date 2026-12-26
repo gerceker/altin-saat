@@ -7,7 +7,7 @@ import { difficulty, levelText } from './difficulty.js';
 const row = r => r.me ? ' class="me"' : '', short = t => (t < 0 ? '−' : '+') + (abs(t) < 60 ? abs(t).toFixed(1).replace('.', ',') : fmt(abs(t)).slice(0, -2));
 export function createRaceHud(race, on) {
   const shown = {}, set = (id, v) => { if (shown[id] !== v) { shown[id] = v; $(id).textContent = v; } }, html = (id, v) => { if (shown[id] !== v) { shown[id] = v; $(id).innerHTML = v; } }; let wait = 0, countT = 0, open = false;
-  $('rAgain').addEventListener('click', on.again); $('rFree').addEventListener('click', on.free);
+  $('rAgain').addEventListener('click', on.again); $('rFree').addEventListener('click', on.free); $('rMenu').addEventListener('click', on.menu);
   const api = { get open() { return open; },
     show(v) { $('hud').classList.toggle('race', v); if (!v) { this.results(false); $('count').className = ''; } wait = 0; },
     count(n) { const e = $('count'); e.textContent = n || 'GO'; e.className = ''; void e.offsetWidth; e.className = n ? 'on' : 'on go'; countT = n ? 1.1 : 1; },

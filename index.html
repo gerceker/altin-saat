@@ -65,7 +65,7 @@
   <h2 id="rTitle"></h2><p id="rNote"></p>
   <table><thead><tr><th>Sıra</th><th>Yarışçı</th><th>Araç</th><th>Toplam süre</th><th>Fark</th><th>En iyi tur</th></tr></thead><tbody id="rRows"></tbody></table>
   <div class="rank"><h2 id="nextT">Tekrar yarışta zorluk</h2><div class="levels" id="nextLevels" role="radiogroup" aria-labelledby="nextT"></div></div>
-  <div class="acts"><button id="rAgain" type="button">Tekrar Yarış</button><button id="rFree" type="button">Serbest Sürüşe Dön</button></div>
+  <div class="acts"><button id="rAgain" type="button">Tekrar Yarış</button><button id="rFree" type="button">Serbest Sürüşe Dön</button><button id="rMenu" type="button">Ana Menü</button></div>
 </div>
 
 <div id="sky" role="group" aria-label="Hava ve saat" hidden>
@@ -85,49 +85,73 @@
   <div id="atlasBar"><ul id="atlasKey"><li><i style="background:#fff6dd"></i>Ana tur</li><li><i style="background:#f0a03c"></i>Otoyol</li><li><i style="background:#ffd9a0"></i>Tali yol</li><li><i style="background:#d9a066"></i>Yayla yolu</li><li><i style="background:#f4f1e8"></i>Sokak</li><li><i style="background:#4f9cc4"></i>Dere</li><li><i class="box" style="background:#5c7c4e"></i>Orman</li><li><i class="box" style="background:#bcb284"></i>Bozkır</li></ul><p>Bir yere ya da ikona tıkla. Sürükle, tekerlekle yakınlaş.</p><button id="atlasUnmark" type="button" hidden>Hedefi kaldır</button><button id="atlasClose" type="button">Kapat (M)</button></div>
 </div>
 
-<div id="menu">
-  <div>
-    <h1 id="title">Altın Saat: Sahil Geçidi</h1>
-    <p id="intro">Sahilden dağ geçidine çıkan kapalı bir parkur; otoyol buradan şehre, limana ve yaylaya bağlanır. Turu tamamla ya da haritadan bir yer seçip keşfe çık.</p>
-    <div id="plays" role="radiogroup" aria-label="Oyun modu" hidden><label class="play"><input type="radio" name="play" value="free"><span>Serbest Sürüş</span></label><label class="play"><input type="radio" name="play" value="race"><span>Yarış</span></label></div>
-    <div id="setup" hidden>
-      <div id="routes" role="radiogroup" aria-label="Parkur"></div>
-      <div class="about"><canvas id="routeView" width="560" height="320" aria-hidden="true"></canvas><div><b id="routeTitle"></b><p id="routeNote"></p><p id="routeBest"></p><button id="routeMap" type="button">Haritada gör</button></div></div>
-      <div class="picks"><div><label for="racers">Yarışçı sayısı</label><b id="racersVal"></b><input id="racers" type="range" min="2" max="10" step="1"></div><div><label for="laps">Tur sayısı</label><b id="lapsVal"></b><input id="laps" type="range" min="1" max="5" step="1"></div></div>
-      <div class="rank row"><h2 id="mixT">Rakip araçları</h2><div class="levels" id="mixes" role="radiogroup" aria-labelledby="mixT"><label class="level"><input type="radio" name="mix" value="0"><span>Adil<small>Denk araçlar</small></span></label><label class="level"><input type="radio" name="mix" value="1"><span>Karma<small>Rastgele araçlar</small></span></label></div></div>
-      <div class="rank"><h2 id="levelsT">Rakip zorluğu</h2><div class="levels" id="levels" role="radiogroup" aria-labelledby="levelsT"></div><p id="levelNote"></p></div>
-    </div>
-    <div id="acts"><button id="go" type="button" disabled>Yükleniyor…</button><button id="again" type="button" hidden>Baştan başlat</button><button id="quit" type="button" hidden>Yarışı bırak</button></div>
-    <dl id="keys">
-      <div><dt>WASD / Oklar</dt><dd>Sürüş</dd></div>
-      <div><dt>Space</dt><dd>El freni</dd></div>
-      <div><dt>R</dt><dd>Yola dön</dd></div>
-      <div><dt>F</dt><dd>Arabadan in, bin</dd></div>
-      <div><dt>C</dt><dd>Kamera</dd></div>
-      <div><dt>Sağ tık + sürükle</dt><dd>Çevrene bak</dd></div>
-      <div><dt>G</dt><dd>Garaj, duraklat</dd></div>
-      <div><dt>1 2 3</dt><dd>Sürüş modu</dd></div>
-      <div><dt>P</dt><dd>Kaplama</dd></div>
-      <div><dt>N</dt><dd>Radar / tüm yollar</dd></div>
-      <div><dt>L</dt><dd>Farlar</dd></div>
-      <div><dt>H</dt><dd>Hava</dd></div>
-      <div><dt>T</dt><dd>Saat</dd></div>
-      <div><dt>M</dt><dd>Harita</dd></div>
-      <div><dt>V</dt><dd>Ses</dd></div>
-      <div><dt>Yaya</dt><dd>WASD yürü, Shift koş, Space zıpla, fareyle bak</dd></div>
-    </dl>
-  </div>
-  <div id="panel" hidden>
-    <section><h2>Araç</h2><div id="cars" role="radiogroup" aria-label="Araç"></div><p id="carNote"></p><a id="credit" target="_blank" rel="noopener" hidden></a></section>
-    <section><h2>Sürüş modu</h2><div id="modes" role="radiogroup" aria-label="Sürüş modu"></div><p id="modeNote"></p></section>
-    <section><h2>Kaplama <span id="paintName"></span></h2><div id="paints" role="radiogroup" aria-label="Kaplama"></div></section>
-    <section><h2>Kendi modelin <span id="glbName"></span></h2><div class="row"><button id="glbPick" type="button">GLB Yükle</button><button id="glbFlip" type="button" hidden>Yönü çevir</button><button id="glbStock" type="button" hidden>Yerleşik araca dön</button></div><input id="glb" type="file" accept=".glb,model/gltf-binary" hidden><p id="glbNote" role="status"></p></section>
-    <section><h2><label for="ride">Süspansiyon yüksekliği</label> <span id="rideVal"></span></h2><input id="ride" type="range" min="-40" max="50" step="5" value="0"><div class="ends"><span>Alçak</span><span>Yüksek</span></div></section>
-    <section><h2><b id="gfxT">Grafik kalitesi</b> <span id="gfxName"></span></h2><div id="gfx" role="radiogroup" aria-labelledby="gfxT"></div><p id="gfxNote" class="warn" hidden>Tarayıcı ekran kartını kullanmıyor. Chrome Ayarları, Sistem bölümünden grafik hızlandırmayı aç.</p></section>
-    <section><label class="check">Ses <input id="sound" type="checkbox" checked></label></section>
-    <section><h2>En iyi tur, <span id="recMode" style="margin-right:auto"></span> <b id="recLap"></b></h2><p id="recSec"></p></section>
+<div id="menu" class="load" data-step="car" data-play="free">
+  <header id="mTop">
+    <b id="title">Altın Saat<small>Sahil Geçidi</small></b>
+    <nav id="steps" aria-label="Menü adımları"><ol><li><button type="button" data-to="car" disabled><i>1</i>Araç</button></li><li><button type="button" data-to="mode" disabled><i>2</i>Mod</button></li><li><button type="button" data-to="setup" disabled><i>3</i><span><span id="stepName">Bölge</span> / Ayar</span></button></li><li><button type="button" data-to="go" disabled>Başla</button></li></ol></nav>
+    <div class="tools"><button id="resume" class="btn" type="button" hidden>Sürüşe dön</button><button id="prefsOpen" class="btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/><circle cx="12" cy="12" r="6.8"/></svg><span>Ayarlar / Kontroller</span></button></div>
+  </header>
+
+  <div id="load"><h1>Altın Saat: Sahil Geçidi</h1><p id="intro">Sahilden dağ geçidine, otoyoldan şehre ve limana uzanan açık bir harita.</p><p id="loadText" role="status">Yükleniyor…</p><button id="retry" class="btn main" type="button" hidden>Yeniden dene</button></div>
+
+  <div id="stage">
+    <section class="step on" data-step="car" aria-label="Araç seçimi">
+      <div class="who"><h1 id="carName"></h1><p id="carNote"></p><a id="credit" target="_blank" rel="noopener" hidden></a><p id="glbNote" role="status"></p><div id="glbRow"><button id="glbFlip" class="btn" type="button">Yönü çevir</button><button id="glbStock" class="btn" type="button">Yerleşik araca dön</button></div></div>
+      <div class="glass" id="info">
+        <div id="infoTabs" role="tablist" aria-label="Araç ayrıntıları"><button type="button" role="tab" data-tab="tabTech">Teknik</button><button type="button" role="tab" data-tab="tabTune">Özelleştir</button></div>
+        <div id="tabTech" role="tabpanel"><dl id="facts"><div><dt>Güç</dt><dd id="fPower"></dd></div><div><dt>Ağırlık</dt><dd id="fMass"></dd></div><div><dt>Çekiş</dt><dd id="fDrive"></dd></div><div><dt>Vites</dt><dd id="fGears"></dd></div></dl><div id="bars"></div><p class="rec"><span id="recMode"></span><b id="recLap"></b></p><p id="recSec"></p></div>
+        <div id="tabTune" role="tabpanel" hidden>
+          <h2>Sürüş modu</h2><div id="modes" role="radiogroup" aria-label="Sürüş modu"></div><p id="modeNote"></p>
+          <h2>Kaplama <span id="paintName"></span></h2><div id="paints" role="radiogroup" aria-label="Kaplama"></div>
+          <h2><label for="ride">Süspansiyon yüksekliği</label> <span id="rideVal"></span></h2><input id="ride" type="range" min="-40" max="50" step="5" value="0">
+        </div>
+        <button id="next" class="btn main" type="button">İleri: Mod Seç <span aria-hidden="true">→</span></button>
+      </div>
+      <div id="cars" role="radiogroup" aria-label="Araç"><button id="glbPick" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.5V4M7.5 8.5 12 4l4.5 4.5M4 15v4.5h16V15"/></svg><b id="glbName">GLB Yükle</b><small>Kendi modelin</small></button><input id="glb" type="file" accept=".glb,model/gltf-binary" hidden></div>
+    </section>
+
+    <section class="step" data-step="mode" aria-label="Mod seçimi" inert>
+      <h1>Nasıl süreceksin?</h1>
+      <div id="kinds">
+        <button type="button" data-play="free"><img src="img/mode-free.webp" alt="" width="640" height="300"><span><b>Serbest Sürüş</b><small>Açık haritada gez, arabadan inip yürü, benzin istasyonlarına ve seyir noktalarına uğra.</small></span></button>
+        <button type="button" data-play="race"><img src="img/mode-race.webp" alt="" width="640" height="300"><span><b>Yarış</b><small>Dört parkur, en çok dokuz rakip. Tur sayısını ve rakip zorluğunu sen belirle.</small></span></button>
+      </div>
+      <button class="btn back" type="button"><span aria-hidden="true">←</span> Araç</button>
+    </section>
+
+    <section class="step" data-step="setup" aria-label="Parkur ve ayarlar" inert>
+      <div class="glass" id="where3">
+        <div class="free"><h2>Başlangıç bölgesi</h2><div id="spots" role="radiogroup" aria-label="Başlangıç bölgesi"></div></div>
+        <div class="race"><h2>Parkur</h2><div id="routes" role="radiogroup" aria-label="Parkur"></div><div class="about"><div><b id="routeTitle"></b><p id="routeNote"></p><p id="routeBest"></p></div><button id="routeMap" class="btn" type="button">Haritada gör</button></div></div>
+      </div>
+      <div class="glass" id="conds">
+        <div class="race">
+          <div class="picks"><div><label for="racers">Yarışçı sayısı</label><b id="racersVal"></b><input id="racers" type="range" min="2" max="10" step="1"></div><div><label for="laps">Tur sayısı</label><b id="lapsVal"></b><input id="laps" type="range" min="1" max="5" step="1"></div></div>
+          <h2 id="mixT">Rakip araçları</h2><div class="levels" id="mixes" role="radiogroup" aria-labelledby="mixT"><label class="level"><input type="radio" name="mix" value="0"><span>Adil<small>Denk araçlar</small></span></label><label class="level"><input type="radio" name="mix" value="1"><span>Karma<small>Rastgele araçlar</small></span></label></div>
+          <h2 id="levelsT">Rakip zorluğu</h2><div class="levels" id="levels" role="radiogroup" aria-labelledby="levelsT"></div><p id="levelNote"></p>
+        </div>
+        <h2>Hava ve saat</h2><div id="skyDock"></div>
+        <div class="end"><button class="btn back" type="button"><span aria-hidden="true">←</span> Mod</button><button id="go" class="btn main" type="button" disabled>Sürüşe Başla</button></div>
+      </div>
+    </section>
+
+    <section class="step" data-step="pause" aria-label="Yarış duraklatıldı" inert>
+      <div class="glass" id="pause"><h1>Duraklatıldı</h1><p id="pNote"></p><button id="pResume" class="btn main" type="button">Yarışa Dön</button><button id="pRestart" class="btn" type="button">Yarışı Yeniden Başlat</button><button id="pPrefs" class="btn" type="button">Ayarlar / Kontroller</button><button id="pQuit" class="btn" type="button">Yarıştan Çık (Ana Menü)</button><p class="lock">Araç, hava ve saat yarış bitene kadar değiştirilemez.</p></div>
+    </section>
   </div>
 </div>
+<div id="veil" aria-hidden="true"></div>
+
+<dialog id="prefs" aria-labelledby="prefsT">
+  <div class="head"><h1 id="prefsT">Ayarlar / Kontroller</h1><button id="prefsClose" class="btn" type="button">Kapat</button></div>
+  <h2>Grafik kalitesi <span id="gfxName"></span></h2><div id="gfx" role="radiogroup" aria-label="Grafik kalitesi"></div><p id="gfxNote" class="warn" hidden>Tarayıcı ekran kartını kullanmıyor. Chrome Ayarları, Sistem bölümünden grafik hızlandırmayı aç.</p>
+  <label class="check">Ses <input id="sound" type="checkbox" checked></label>
+  <div id="keys">
+    <section><h2>Sürüş</h2><dl><div><dt>WASD / Oklar</dt><dd>Sür</dd></div><div><dt>Space</dt><dd>El freni</dd></div><div><dt>1 2 3</dt><dd>Sürüş modu</dd></div><div><dt>R</dt><dd>Yola dön</dd></div><div><dt>L</dt><dd>Farlar</dd></div><div><dt>C</dt><dd>Kamera</dd></div><div><dt>Sağ tık + sürükle</dt><dd>Çevrene bak</dd></div></dl></section>
+    <section><h2>Genel</h2><dl><div><dt>G / Esc</dt><dd>Garaj, duraklat</dd></div><div><dt>M</dt><dd>Harita</dd></div><div><dt>N</dt><dd>Radar / tüm yollar</dd></div><div><dt>V</dt><dd>Ses</dd></div><div><dt>H</dt><dd>Hava *</dd></div><div><dt>T</dt><dd>Saat *</dd></div><div><dt>P</dt><dd>Kaplama *</dd></div></dl></section>
+    <section><h2>Yaya</h2><dl><div><dt>F</dt><dd>İn, bin *</dd></div><div><dt>WASD</dt><dd>Yürü</dd></div><div><dt>Shift</dt><dd>Koş</dd></div><div><dt>Space</dt><dd>Zıpla</dd></div><div><dt>Fare</dt><dd>Bak</dd></div></dl></section>
+  </div><p>* Yarışta kapalıdır.</p>
+</dialog>
 
 <div id="drop" aria-hidden="true"><b>GLB dosyasını bırak</b></div>
 
@@ -146,7 +170,7 @@ async function missing() {
 import('./js/main.js').then(() => flag(null), async err => {
   console.error(err); const why = String(err?.message || err), gl = /webgl/i.test(why), file = location.protocol === 'file:';
   if (!gl && !file && !flag()) { flag('1'); if (flag() === '1') try { return await refresh(); } catch { /* tazelenemedi: nedeni göster */ } }
-  flag(null); const go = document.getElementById('go'), b = go.cloneNode(); b.textContent = 'Yeniden dene'; b.disabled = false; b.addEventListener('click', () => refresh().catch(() => location.reload())); go.replaceWith(b);
+  flag(null); const b = document.getElementById('retry'); b.hidden = false; b.onclick = () => refresh().catch(() => location.reload()); document.getElementById('menu').classList.add('load'); document.getElementById('loadText').textContent = '';
   document.getElementById('intro').textContent = file ? 'Modüller dosyaya çift tıklayarak açılamaz. Klasördeki baslat.bat dosyasını çalıştır; oyun tarayıcıda kendiliğinden açılır.'
     : gl ? 'Tarayıcı WebGL 2 açamadı. Diğer 3B sekmeleri kapat, tarayıcıyı tamamen kapatıp yeniden aç. Sürerse ayarlardan donanım hızlandırmayı aç.'
     : `Oyun açılamadı: ${why.slice(0, 220)}`;

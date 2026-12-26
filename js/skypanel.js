@@ -1,4 +1,4 @@
-/* Hava ve saat paneli: Güneşli/Yağmurlu anahtarı, 00:00–24:00 sürgüsü ve hazır saatler. Menüde, garajda ve sürüşte görünür. */
+/* Hava ve saat paneli: Güneşli/Yağmurlu anahtarı, 00:00–24:00 sürgüsü ve hazır saatler. Menüde ayar adımının içinde, serbest sürüşte ekranın üstünde durur; yarışta görünmez. */
 import { $, abs } from './utils.js';
 import { PRESETS } from './atmosphere.js';
 
@@ -15,5 +15,5 @@ export function createSkyPanel(on, isDriving) {
   return { sync({ hour, rain }) {
     s.value = hour; s.setAttribute('aria-valuetext', clock(hour)); $('hourVal').textContent = clock(hour);
     for (const b of $('presets').children) b.setAttribute('aria-pressed', String(abs(b.dataset.h - hour) < .01)); for (const b of $('wx').children) b.setAttribute('aria-pressed', String((b.dataset.w === 'rain') === rain)); },
-    place(driving) { $('sky').classList.toggle('drive', driving); } };
+    place(driving) { const e = $('sky'); e.classList.toggle('drive', driving); if (driving) $('atlas').before(e); else $('skyDock').append(e); } };
 }

@@ -1,4 +1,4 @@
-/* Başlangıç ekranı ve garaj: sürüş modu, kaplama, araç modeli (GLB), süspansiyon yüksekliği, ses. Aynı panel sürüş sırasında G ile açılır. */
+/* Adım adım menü: Araç → Mod → Parkur / Ayar → Başla. Ayrıca yarış duraklatma ekranı ve Ayarlar / Kontroller penceresi. Yalnızca gösterir; kararlar on ile main.js'e gider. */
 import { $ } from './utils.js';
 import { MODES } from './physics.js';
 import { CARS, paintKey } from './cars.js';
@@ -7,69 +7,91 @@ import { fmt } from './hud.js';
 import { ROUTES } from './routes.js';
 import { AI_DIFFICULTY_PROFILES, difficulty } from './difficulty.js';
 import { roads } from './network.js';
+import { SPOTS } from './spots.js';
 import { LEVELS, software, gpuName } from './quality.js';
 import { pathOf, routeShape, kmText } from './map.js';
 
-/** @param on { car(id), mode(id), paint(i), ride(mm), muted(bool), quality(id), go(), file(File), flip(), stock() } */
+const ORDER = ['car', 'mode', 'setup'], num = (x, n = 0) => x.toFixed(n).replace('.', ',');
+/** Teknik çubuklar: oyun fiziğinde Sport modunda (drift: Drift modunda) ölçülen değerlerin 0–1 karşılığı ve yazısı. */
+const BARS = [['Hız', s => s.top / 350, s => `${s.top} km/sa`], ['İvmelenme', s => 1.25 - s.t100 / 7.6, s => `0-100: ${num(s.t100, 1)} sn`], ['Yol tutuş', s => (s.g - .6) / .6, s => `${num(s.g, 2)} g`], ['Drift', s => (s.slide - .4) / .4, () => '']];
+
+/** @param on { car(id), mode(id), paint(i), ride(mm), muted(bool), quality(id), file(File), flip(), stock(), play(id), setup(değişiklik), map(), step(adım), go(), resume(), restart(), quit() } */
 export function createMenu(on) {
-  const radio = (name, value, label) => `<label class="${name}"><input type="radio" name="${name}" value="${value}">${label}</label>`;
-  $('cars').innerHTML = Object.values(CARS).map(c => radio('car', c.id, `<span>${c.name}</span>`)).join(''); for (const c of Object.values(CARS)) if (c.off) { const e = document.querySelector(`input[name=car][value=${c.id}]`); e.disabled = true; e.parentElement.title = 'Model dosyası yüklenemedi'; }
-  $('cars').addEventListener('change', e => on.car(e.target.value));
+  const menu = $('menu'), prefs = $('prefs'), radio = (name, value, label) => `<label class="${name}"><input type="radio" name="${name}" value="${value}">${label}</label>`, pick = (name, value) => { const e = document.querySelector(`input[name=${name}][value="${value}"]`); if (e) e.checked = true; };
+  let step = 'car', paused = false, play = 'free', ready = false;
+
+  /* --- 1. Araç --- */
+  $('cars').insertAdjacentHTML('afterbegin', Object.values(CARS).map(c => radio('car', c.id, `<span><img src="img/car-${c.id}.webp" alt="" width="320" height="150"><b>${c.name}</b><small>${c.stats.hp} bg, ${num(c.stats.top)} km/sa</small></span>`)).join(''));
+  for (const c of Object.values(CARS)) if (c.off) { const e = document.querySelector(`input[name=car][value=${c.id}]`); e.disabled = true; e.parentElement.title = 'Model dosyası yüklenemedi'; }
+  $('cars').addEventListener('change', e => { if (e.target.name === 'car') on.car(e.target.value); });
   $('modes').innerHTML = Object.values(MODES).map((m, i) => radio('mode', m.id, `<span>${m.name}<kbd>${i + 1}</kbd></span>`)).join('');
   $('paints').innerHTML = PAINTS.map((p, i) => radio('paint', i, `<span style="background:${p.swatch}" title="${p.name}"></span><em class="sr">${p.name}</em>`)).join('');
-  $('modes').addEventListener('change', e => on.mode(e.target.value));
-  $('paints').addEventListener('change', e => on.paint(+e.target.value));
-  $('ride').addEventListener('input', e => on.ride(+e.target.value));
-  $('sound').addEventListener('change', e => on.muted(!e.target.checked));
-  $('gfx').innerHTML = [['auto', 'Otomatik'], ...Object.entries(LEVELS).map(([id, q]) => [id, q.name])].map(([id, name]) => `<label class="mode"><input type="radio" name="gfx" value="${id}"><span>${name}</span></label>`).join(''); $('gfx').addEventListener('change', e => on.quality(e.target.value)); $('gfxNote').hidden = !software;
-  $('go').addEventListener('click', on.go); $('again').addEventListener('click', on.again); $('quit').addEventListener('click', on.quit);
-  /* Oyun modu ve yarış kurulumu */
-  for (const e of document.querySelectorAll('input[name=play]')) e.addEventListener('change', () => on.play(e.value));
-  $('routes').innerHTML = ROUTES.map(r => radio('route', r.id, `<span>${r.name}<small>${r.km.toFixed(1).replace('.', ',')} km</small></span>`)).join(''); $('routes').addEventListener('change', e => on.setup({ route: e.target.value }));
+  $('modes').addEventListener('change', e => on.mode(e.target.value)); $('paints').addEventListener('change', e => on.paint(+e.target.value)); $('ride').addEventListener('input', e => on.ride(+e.target.value));
+  $('bars').innerHTML = BARS.map(([n]) => `<div><span>${n}</span><b></b><i><u></u></i></div>`).join('');
+  const tabs = [...document.querySelectorAll('#infoTabs button')], tab = id => { for (const t of tabs) { const sel = t.dataset.tab === id; t.setAttribute('aria-selected', String(sel)); t.tabIndex = sel ? 0 : -1; $(t.dataset.tab).hidden = !sel; } };
+  for (const t of tabs) { t.addEventListener('click', () => tab(t.dataset.tab)); t.addEventListener('keydown', e => { if (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight') return; const o = tabs.find(x => x !== t); tab(o.dataset.tab); o.focus(); }); } tab('tabTech');
+
+  /* --- 2. Mod --- */
+  for (const b of document.querySelectorAll('#kinds button')) b.addEventListener('click', () => { on.play(b.dataset.play); go('setup'); });
+
+  /* --- 3. Parkur / Ayar --- */
+  $('spots').innerHTML = SPOTS.map(s => radio('spot', s.id, `<span><img src="img/spot-${s.id}.webp" alt="" width="320" height="180"><b>${s.name}</b><small>${s.note}</small></span>`)).join(''); $('spots').addEventListener('change', e => on.setup({ spot: e.target.value }));
+  $('routes').innerHTML = ROUTES.map(r => radio('route', r.id, `<span><canvas width="368" height="196" data-route="${r.id}" aria-hidden="true"></canvas><b>${r.name}</b><small>${num(r.km, 1)} km</small></span>`)).join(''); $('routes').addEventListener('change', e => on.setup({ route: e.target.value }));
   $('racers').addEventListener('input', e => on.setup({ racers: +e.target.value })); $('laps').addEventListener('input', e => on.setup({ laps: +e.target.value })); $('mixes').addEventListener('change', e => on.setup({ mix: e.target.value === '1' })); $('routeMap').addEventListener('click', on.map);
   for (const [id, name] of [['levels', 'level'], ['nextLevels', 'nextLevel']]) { $(id).innerHTML = AI_DIFFICULTY_PROFILES.map(p => `<label class="level"><input type="radio" name="${name}" value="${p.id}"><span>${p.name}<small>${p.tag}</small></span></label>`).join(''); $(id).addEventListener('change', e => on.setup({ level: +e.target.value })); }
-  let drawn = ''; const web = roads.map(pathOf);
-  /** Parkurun küçük resmi: bütün yollar soluk, tur parlak; başlangıç kırmızı. */
-  function preview(id) { if (drawn === id) return; drawn = id; const cv = $('routeView'), g = cv.getContext('2d'), { T, path } = routeShape(id), W = cv.width, H = cv.height, x0 = Math.min(...T.px), x1 = Math.max(...T.px), z0 = Math.min(...T.pz), z1 = Math.max(...T.pz), k = Math.min((W - 70) / (x1 - x0), (H - 60) / (z1 - z0)); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(k, 0, 0, k, W / 2 - (x0 + x1) / 2 * k, H / 2 - (z0 + z1) / 2 * k); g.lineJoin = g.lineCap = 'round';
-    g.strokeStyle = 'rgba(255,255,255,.20)'; g.lineWidth = 4 / k; for (const p of web) g.stroke(p); g.strokeStyle = '#4db4ff'; g.lineWidth = 7 / k; g.stroke(path); const dot = (i, r, c) => { g.beginPath(); g.arc(T.px[i], T.pz[i], r / k, 0, 7); g.fillStyle = c; g.fill(); }; T.gates.forEach((i, n) => n && dot(i, 6, '#fff')); dot(0, 11, '#fff'); dot(0, 8, '#ff5b45');
-    const i = T.at(Math.round(60 / k / T.ds * .6)), a = 15 / k; g.fillStyle = '#ff5b45'; g.beginPath(); g.moveTo(T.px[i] + T.tx[i] * a, T.pz[i] + T.tz[i] * a); g.lineTo(T.px[i] - T.tx[i] * a * .6 - T.tz[i] * a * .8, T.pz[i] - T.tz[i] * a * .6 + T.tx[i] * a * .8); g.lineTo(T.px[i] - T.tx[i] * a * .6 + T.tz[i] * a * .8, T.pz[i] - T.tz[i] * a * .6 - T.tx[i] * a * .8); g.fill(); }
+  let drawn = false; const web = roads.map(pathOf);
+  /** Parkurların küçük resimleri: bütün yollar soluk, tur parlak; başlangıç kırmızı. Adım ilk açıldığında çizilir. */
+  function previews() { if (drawn) return; drawn = true; for (const cv of document.querySelectorAll('[data-route]')) { const g = cv.getContext('2d'), { T, path } = routeShape(cv.dataset.route), W = cv.width, H = cv.height, x0 = Math.min(...T.px), x1 = Math.max(...T.px), z0 = Math.min(...T.pz), z1 = Math.max(...T.pz), k = Math.min((W - 60) / (x1 - x0), (H - 44) / (z1 - z0)); g.setTransform(k, 0, 0, k, W / 2 - (x0 + x1) / 2 * k, H / 2 - (z0 + z1) / 2 * k); g.lineJoin = g.lineCap = 'round';
+    g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 3 / k; for (const p of web) g.stroke(p); g.strokeStyle = '#ffc27a'; g.lineWidth = 6 / k; g.stroke(path); const dot = (r, c) => { g.beginPath(); g.arc(T.px[0], T.pz[0], r / k, 0, 7); g.fillStyle = c; g.fill(); }; dot(10, '#fff'); dot(7, '#ff5b45'); } }
 
-  /* GLB: düğmeyle seçilir ya da pencerenin herhangi bir yerine bırakılır */
-  $('glbPick').addEventListener('click', () => $('glb').click());
-  $('glb').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) on.file(f); });
-  $('glbFlip').addEventListener('click', on.flip); $('glbStock').addEventListener('click', on.stock);
+  /* --- Adımlar --- */
+  function go(to, focus = true) {
+    step = to; menu.dataset.step = to; const at = ORDER.indexOf(to); if (to === 'setup' && play === 'race') previews();
+    for (const s of document.querySelectorAll('.step')) { const k = ORDER.indexOf(s.dataset.step), sel = s.dataset.step === to; s.classList.toggle('on', sel); s.classList.toggle('past', k >= 0 && k < at); s.inert = !sel; }
+    for (const b of document.querySelectorAll('#steps button')) { const k = ORDER.indexOf(b.dataset.to); if (k === at) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); b.classList.toggle('past', k >= 0 && k < at); b.disabled = !ready || k < 0 && to !== 'setup'; }
+    menu.scrollTop = 0; on.step(to); if (focus) requestAnimationFrame(() => { if (!menu.inert) ({ car: $('next'), mode: document.querySelector(`#kinds [data-play=${play}]`), setup: $('go'), pause: $('pResume') })[to].focus({ preventScroll: true }); }); }
+  const back = () => { const k = ORDER.indexOf(step); if (k > 0) go(ORDER[k - 1]); else if (paused) on.resume(); };
+  for (const b of document.querySelectorAll('#steps button')) b.addEventListener('click', () => b.dataset.to === 'go' ? on.go() : go(b.dataset.to));
+  $('next').addEventListener('click', () => go('mode')); for (const b of document.querySelectorAll('.back')) b.addEventListener('click', back);
+  $('go').addEventListener('click', on.go); $('resume').addEventListener('click', on.resume); $('pResume').addEventListener('click', on.resume); $('pRestart').addEventListener('click', on.restart); $('pQuit').addEventListener('click', on.quit);
+
+  /* --- Ayarlar / Kontroller --- */
+  for (const id of ['prefsOpen', 'pPrefs']) $(id).addEventListener('click', () => prefs.showModal()); $('prefsClose').addEventListener('click', () => prefs.close()); prefs.addEventListener('click', e => { if (e.target === prefs) prefs.close(); });
+  $('sound').addEventListener('change', e => on.muted(!e.target.checked));
+  $('gfx').innerHTML = [['auto', 'Otomatik'], ...Object.entries(LEVELS).map(([id, q]) => [id, q.name])].map(([id, name]) => `<label class="mode"><input type="radio" name="gfx" value="${id}"><span>${name}</span></label>`).join(''); $('gfx').addEventListener('change', e => on.quality(e.target.value)); $('gfxNote').hidden = !software;
+
+  /* GLB: kartla seçilir ya da pencerenin herhangi bir yerine bırakılır */
+  $('glbPick').addEventListener('click', () => $('glb').click()); $('glb').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) on.file(f); }); $('glbFlip').addEventListener('click', on.flip); $('glbStock').addEventListener('click', on.stock);
   let depth = 0; const files = e => e.dataTransfer?.types.includes('Files'), over = v => $('drop').classList.toggle('on', v);
-  addEventListener('dragenter', e => { if (files(e)) { e.preventDefault(); depth++; over(true); } });
-  addEventListener('dragover', e => { if (files(e)) e.preventDefault(); });
-  addEventListener('dragleave', e => { if (files(e) && --depth <= 0) { depth = 0; over(false); } });
-  addEventListener('drop', e => { if (!files(e)) return; e.preventDefault(); depth = 0; over(false); const f = e.dataTransfer.files[0]; if (f) on.file(f); });
+  addEventListener('dragenter', e => { if (files(e)) { e.preventDefault(); depth++; over(true); } }); addEventListener('dragover', e => { if (files(e)) e.preventDefault(); });
+  addEventListener('dragleave', e => { if (files(e) && --depth <= 0) { depth = 0; over(false); } }); addEventListener('drop', e => { if (!files(e)) return; e.preventDefault(); depth = 0; over(false); const f = e.dataTransfer.files[0]; if (f) on.file(f); });
 
   return {
-    /** Araç modeli bölümünün durumu. */
+    get step() { return step; }, get prefsOpen() { return prefs.open; }, go, back,
+    /** Enter: bir sonraki adım, son adımda başlat. */
+    advance() { if (step === 'pause') on.resume(); else if (step === 'setup') on.go(); else go(ORDER[ORDER.indexOf(step) + 1]); },
+    /** Kullanıcının modelinin durumu. */
     model({ name = '', note = '', busy = false, custom = false, error = false }) {
-      $('glbName').textContent = name; $('glbNote').textContent = note; $('glbNote').classList.toggle('warn', error); $('glbPick').disabled = busy; $('glbPick').textContent = busy ? 'Yükleniyor…' : 'GLB Yükle'; $('glbFlip').hidden = $('glbStock').hidden = !custom; $('glbFlip').disabled = $('glbStock').disabled = busy; },
-    show(visible, garage = false) {
-      const m = $('menu'); m.classList.toggle('off', !visible); m.inert = !visible; m.classList.toggle('garage', garage);
-      if (garage) { $('title').textContent = 'Garaj'; $('intro').textContent = 'Oyun duraklatıldı. Ayarlar hemen araca uygulanır.'; }
-      if (visible) $('go').focus({ preventScroll: true }); else document.activeElement?.blur();
-    },
-    ready() { $('go').disabled = false; $('panel').hidden = $('plays').hidden = false; $('go').focus({ preventScroll: true }); },
-    /** Oyun modu bölümü. racing: süren bir yarış var; same: kurulumu değişmemiş; garage: garajdan bakılıyor. */
-    race(s, best, { racing, same, garage }) {
-      const on = s.play === 'race', r = ROUTES.find(r => r.id === s.route); document.querySelector(`input[name=play][value=${s.play}]`).checked = true; $('menu').classList.toggle('race', on); $('setup').hidden = !on;
-      if (!$('go').disabled) $('go').textContent = on ? racing && same ? 'Yarışa dön' : 'Yarışı başlat' : garage && !racing ? 'Sürüşe dön' : 'Sürüşe başla'; $('again').hidden = !(on && racing && same); $('quit').hidden = !racing; for (const n of ['level', 'nextLevel']) document.querySelector(`input[name=${n}][value="${s.level}"]`).checked = true; document.querySelector(`input[name=mix][value="${+s.mix}"]`).checked = true; $('levelNote').textContent = difficulty(s.level).note; if (!on) return;
-      document.querySelector(`input[name=route][value=${s.route}]`).checked = true; preview(s.route); const { T } = routeShape(s.route); $('routeTitle').textContent = r.title; $('routeNote').textContent = r.note; $('routeBest').textContent = `Tur ${kmText(T.length)}, tırmanış ${Math.round(T.climb)} m. ${best ? `En iyi turun ${fmt(best)}.` : ''}`;
+      $('glbName').textContent = busy ? 'Yükleniyor…' : custom && name ? name : 'GLB Yükle'; $('glbNote').textContent = note; $('glbNote').classList.toggle('warn', error); $('glbPick').disabled = busy; $('glbPick').classList.toggle('sel', custom); menu.classList.toggle('custom', custom); $('glbFlip').disabled = $('glbStock').disabled = busy; },
+    /** opt: { paused: süren sürüşün üstünde, step } */
+    show(visible, opt = {}) { menu.classList.toggle('off', !visible); menu.inert = !visible; if (!visible) { if (prefs.open) prefs.close(); document.activeElement?.blur(); return; } paused = !!opt.paused; $('resume').hidden = !paused || opt.step === 'pause'; menu.classList.toggle('paused', opt.step === 'pause'); if (opt.step) go(opt.step); },
+    ready() { ready = true; menu.classList.remove('load'); $('go').disabled = false; go('car'); },
+    /** Duraklatma ekranındaki yarış özeti. */
+    pauseNote(text) { $('pNote').textContent = text; },
+    /** Mod, bölge ve yarış kurulumu. */
+    setup(s, best) {
+      play = s.play; menu.dataset.play = play; for (const b of document.querySelectorAll('#kinds button')) b.classList.toggle('sel', b.dataset.play === play); $('stepName').textContent = play === 'race' ? 'Parkur' : 'Bölge'; $('go').textContent = play === 'race' ? 'Yarışı Başlat' : 'Sürüşe Başla';
+      pick('spot', s.spot); for (const n of ['level', 'nextLevel']) pick(n, s.level); pick('mix', +s.mix); $('levelNote').textContent = difficulty(s.level).note; if (play !== 'race') return;
+      if (step === 'setup') previews(); const r = ROUTES.find(r => r.id === s.route), { T } = routeShape(s.route); pick('route', s.route); $('routeTitle').textContent = r.title; $('routeNote').textContent = r.note; $('routeBest').textContent = `Tur ${kmText(T.length)}, tırmanış ${Math.round(T.climb)} m. ${best ? `En iyi turun ${fmt(best)}.` : ''}`;
       $('racers').value = s.racers; $('racersVal').textContent = `Sen + ${s.racers - 1} rakip`; $('laps').value = s.laps; $('lapsVal').textContent = `${s.laps} tur, ${kmText(T.length * s.laps)}`; },
     /** Grafik kalitesi: seçim ve şu an kullanılan kademe. */
-    quality(choice, level) { document.querySelector(`input[name=gfx][value=${choice}]`).checked = true; $('gfxName').textContent = choice === 'auto' ? `Şu an ${LEVELS[level].name.toLowerCase()}` : ''; $('gfxName').title = gpuName; },
-    /** Denetimleri ayarlarla eşitler (kısayol tuşlarıyla da değişebilirler). */
+    quality(choice, level) { pick('gfx', choice); $('gfxName').textContent = choice === 'auto' ? `Şu an ${LEVELS[level].name.toLowerCase()}` : ''; $('gfxName').title = gpuName; document.body.classList.toggle('plain', level === 'low'); },
+    /** Araç bölümünü ve sesi ayarlarla eşitler (kısayol tuşlarıyla da değişebilirler). */
     sync(s, record, ideal) {
-      const c = CARS[s.car]; $('carNote').textContent = c.note; $('credit').hidden = !c.credit; if (c.credit) { $('credit').textContent = c.credit.text; $('credit').href = c.credit.url; } const paint = s[paintKey(s.car)]; PAINTS.forEach((p, i) => { const e = document.querySelector(`input[name=paint][value="${i}"]`); if (e && p.only) e.parentElement.hidden = p.only !== s.car; }); document.querySelector(`input[name=car][value=${s.car}]`).checked = true;
-      document.querySelector(`input[name=mode][value=${s.mode}]`).checked = true; document.querySelector(`input[name=paint][value="${paint}"]`).checked = true;
-      $('modeNote').textContent = c.modes[s.mode].note; $('paintName').textContent = PAINTS[paint].name;
+      const c = CARS[s.car], t = c.stats, paint = s[paintKey(s.car)]; pick('car', s.car); $('carName').textContent = c.name; $('carNote').textContent = c.note; $('credit').hidden = !c.credit; if (c.credit) { $('credit').textContent = c.credit.text; $('credit').href = c.credit.url; }
+      $('fPower').textContent = `${t.hp} bg`; $('fMass').textContent = `${c.phys.m.toLocaleString('tr')} kg`; $('fDrive').textContent = t.drive; $('fGears').textContent = `${c.phys.gears.length} ileri`; [...$('bars').children].forEach((e, k) => { const [, f, text] = BARS[k]; e.querySelector('u').style.width = `${Math.round(Math.max(.05, Math.min(1, f(t))) * 100)}%`; e.querySelector('b').textContent = text(t); });
+      PAINTS.forEach((p, i) => { const e = document.querySelector(`input[name=paint][value="${i}"]`); if (e && p.only) e.parentElement.hidden = p.only !== s.car; }); pick('mode', s.mode); pick('paint', paint); $('modeNote').textContent = c.modes[s.mode].note; $('paintName').textContent = PAINTS[paint].name;
       $('ride').value = s.ride; $('rideVal').textContent = s.ride === 0 ? 'Standart' : `${s.ride > 0 ? '+' : '−'}${Math.abs(s.ride)} mm`; $('sound').checked = !s.muted;
-      $('recMode').textContent = `${c.short} ${MODES[s.mode].name}`; $('recLap').textContent = record.lap ? fmt(record.lap) : 'Henüz yok';
-      $('recSec').textContent = record.sectors.some(Boolean) ? record.sectors.map((t, i) => `S${i + 1} ${t ? fmt(t) : '–'}`).join('   ') + (ideal ? `   İdeal ${fmt(ideal)}` : '') : '';
-    },
+      $('recMode').textContent = `En iyi tur, ${MODES[s.mode].name}`; $('recLap').textContent = record.lap ? fmt(record.lap) : 'Henüz yok'; $('recSec').textContent = record.sectors.some(Boolean) ? record.sectors.map((t, i) => `S${i + 1} ${t ? fmt(t) : '–'}`).join('  ') + (ideal ? `  İdeal ${fmt(ideal)}` : '') : ''; },
   };
 }
