@@ -4,6 +4,7 @@
 import { PI, sin, cos, abs, min, max, hypot, sqrt, atan2, exp, sign, floor, clamp, lerp, smooth, damp, approach, wrapPi, mod, curve } from './utils.js';
 import { track, START_S } from './track.js';
 import { net } from './network.js';
+import { obstaclesAt, overlap } from './obstacles.js';
 
 const G = 9.81;
 export const PHYS = {
@@ -43,15 +44,15 @@ export class Car {
     this.reset(START_S - 40);
   }
   /** Aracı değiştirir: gövde, akslar, güç ve modlar. Konum ve hız korunur. */
-  setCar(spec) { const P = this.P = spec.phys, t = P.tw / 2, [w, f, r] = spec.corners; this.spec = spec; this.wheels.forEach((o, i) => { o.x = i & 1 ? t : -t; o.f = o.front ? P.a : -P.b; }); this.corners = [[-w, f], [w, f], [-w, -r], [w, -r]]; if (this.gear > P.gears.length) this.gear = P.gears.length; this.setMode(this.mode?.id || 'sport'); }
+  setCar(spec) { const P = this.P = spec.phys, t = P.tw / 2, [w, f, r] = spec.corners; this.spec = spec; this.wheels.forEach((o, i) => { o.x = i & 1 ? t : -t; o.f = o.front ? P.a : -P.b; }); this.corners = [[-w, f], [w, f], [-w, -r], [w, -r]]; this.corners.extent = [w, f, r]; if (this.gear > P.gears.length) this.gear = P.gears.length; this.setMode(this.mode?.id || 'sport'); }
   setMode(id) { this.mode = this.spec.modes[id]; this.tanPeak = Math.tan(PI / 2 / this.mode.C); }
   /** Süspansiyon yüksekliği (m, 0 = standart). Alçalınca ağırlık merkezi iner, yük transferi ve yatma azalır, yere basma kuvveti artar. */
   setRideHeight(m) { this.rideHeight = clamp(m, -.04, .05); }
 
   /** Aracı verilen yol konumuna durur halde yerleştirir; dir −1 ise yolun ters yönüne bakar. */
-  reset(s, road = track, dir = 1) {
-    const i = road.idx(s);
-    this.x = road.px[i]; this.z = road.pz[i]; this.yaw = road.yaw[i] + (dir < 0 ? PI : 0); this.y = road.py[i];
+  reset(s, road = track, dir = 1, lat = null) {
+    const i = road.idx(s), side = lat ?? laneAt(road, i, dir);                      // bölünmüş yolda ve şehirde sağ şerit; eski yollarda orta çizgi
+    this.x = road.px[i] - road.tz[i] * side; this.z = road.pz[i] + road.tx[i] * side; this.yaw = road.yaw[i] + (dir < 0 ? PI : 0); this.y = road.py[i] + road.bank[i] * side;
     this.vx = this.vz = this.yawRate = this.vf = this.vr = this.speed = 0;
     this.steerIn = this.steer = this.thr = this.brk = this.hbTime = 0;
     this.gear = 1; this.rpm = this.P.idle; this.shiftT = 0; this.diffT = 0; this.braking = false; this.handbrake = false;
@@ -219,8 +220,8 @@ export class Car {
     for (const [cx, cf] of this.corners) {
       const sn = sin(this.yaw), cs = cos(this.yaw), rx = cs * cx - sn * cf, rz = -sn * cx - cs * cf;
       net.query(this.x + rx, this.z + rz, this.hint, q);
-      const pen = abs(q.lat) - (q.off - .12); if (pen <= 0) continue;
-      const sd = -sign(q.lat), nx = -q.tz * sd, nz = q.tx * sd;                  // bariyerden yola bakan normal
+      const mid = q.road.median[q.i] && abs(q.lat) < .44, pen = mid ? .44 - abs(q.lat) : abs(q.lat) - (q.off - .12); if (pen <= 0) continue;
+      const sd = mid ? sign(q.lat) || 1 : -sign(q.lat), nx = -q.tz * sd, nz = q.tx * sd;                  // bariyerden yola bakan normal
       this.x += nx * pen; this.z += nz * pen; this.contact = true;
       const pvx = this.vx + this.yawRate * rz, pvz = this.vz - this.yawRate * rx, vn = pvx * nx + pvz * nz;
       if (vn < 0) {
@@ -236,14 +237,22 @@ export class Car {
         this.yawRate += clamp(d * 4 - this.yawRate, -2, 2) * 5 * dt;
       }
     }
+    /* Direk, pompa, konteyner, ayak: temas noktasında itme; dar engelin çevresinden kayılır */
+    const [w, nose, tail] = this.corners.extent;
+    for (const o of obstaclesAt(this.x, this.z)) { if (this.y > o.top - .15 || this.y + 1.2 < o.y) continue; const h = overlap(o, this.x, this.z, this.yaw, w, nose, tail); if (!h) continue;
+      this.x += h.nx * h.pen; this.z += h.nz * h.pen; this.contact = true; const rx = h.px - this.x, rz = h.pz - this.z, pvx = this.vx + this.yawRate * rz, pvz = this.vz - this.yawRate * rx, vn = pvx * h.nx + pvz * h.nz; if (vn >= 0) continue;
+      const rn = rz * h.nx - rx * h.nz, j = -1.22 * vn / (1 / P.m + rn * rn / P.Iz), tx = -h.nz, tz = h.nx, vt = pvx * tx + pvz * tz, jt = clamp(-vt * P.m * .3, -.10 * j, .10 * j);
+      this.vx += (h.nx * j + tx * jt) / P.m; this.vz += (h.nz * j + tz * jt) / P.m; this.yawRate += rn * j / P.Iz * .55; this.hit = max(this.hit, -vn); }
   }
 }
 
 const aq = {};
+/** Gidiş yönünün şeridi: orta çizgiden sağa uzaklık (m). Daralan uçta orta çizgiye yaklaşır. */
+export const laneAt = (road, i, dir = 1) => road.lane ? dir * max(1.5, road.lane + (dir > 0 ? min(road.padR[i], 0) : min(road.padL[i], 0))) : 0;
 /** Basit otomatik sürücü: açılış ekranında aracı sürer (ve testlerde yolları doğrular). way −1: ters yön. */
 export function autopilot(car, road = track, way = 1) {
-  const own = car.q.road === road ? car.q : road.query(car.x, car.z, -1, aq), i0 = own.i, v = car.speed, t = road.idx(own.s + way * (9 + v * .5));
-  const dir = wrapPi(atan2(-(road.px[t] - car.x), -(road.pz[t] - car.z)) - car.yaw);
+  const own = car.q.road === road ? car.q : road.query(car.x, car.z, -1, aq), i0 = own.i, v = car.speed, t = road.idx(own.s + way * (9 + v * .5)), lane = laneAt(road, t, way);
+  const dir = wrapPi(atan2(-(road.px[t] - road.tz[t] * lane - car.x), -(road.pz[t] + road.tx[t] * lane - car.z)) - car.yaw);
   let vt = 70;
   for (let d = 0; d < 220; d += 8) { const k = abs(road.curv[road.at(i0 + way * Math.round(d / road.ds))]); vt = min(vt, sqrt(6.3 * car.mode.muR / (k + 1e-4) + 2 * 6.5 * d)); }
   const sliding = v > 5 && abs(atan2(car.vr, abs(car.vf))) > .10;

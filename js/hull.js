@@ -1,7 +1,7 @@
 /* Akıcı gövde yüzeyi: kontrol ağından düzgün kübik B-spline (her yerde sürekli eğrilik), üzerine çizilen kapalı şekillerle temiz kesim.
    u: arka ortadan yan boyunca ön ortaya, v: etekten orta çizgiye. Eksen f = öne metre (z = −f). Sağ yarı kurulur, sola yansıtılır. */
 import * as THREE from 'three';
-import { abs, min, max, hypot, sqrt, floor, clamp, lerp } from './utils.js';
+import { PI, sin, cos, abs, min, max, hypot, sqrt, floor, clamp, lerp } from './utils.js';
 
 const basis = t => { const s = 1 - t; return [s * s * s / 6, (3 * t * t * t - 6 * t * t + 4) / 6, (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6, t * t * t / 6]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -58,8 +58,8 @@ export class Hull {
     for (const [a, b, c] of T) S.tri(rest, a, b, c);
   }
 
-  /** İzdüşümdeki (a, b) noktasının yüzeydeki yeri. view: side (f, y), front / rear (x, y), top (x, f). */
-  find(view, a, b) { const c = { side: p => [-p[2], p[1]], front: p => [p[0], p[1]], rear: p => [p[0], p[1]], top: p => [p[0], -p[2]] }[view], ok = { side: q => q.n[0] > .25, front: q => q.n[2] < -.12 && q.p[2] < 0, rear: q => q.n[2] > .12 && q.p[2] > 0, top: q => q.n[1] > .2 }[view]; let best = null, bd = 1e9;
+  /** İzdüşümdeki (a, b) noktasının yüzeydeki yeri. view: side (f, y), front / rear (x, y), top (x, f), uv: yüzeyin kendi koordinatı. */
+  find(view, a, b) { if (view === 'uv') return this.at(a, b); const c = { side: p => [-p[2], p[1]], front: p => [p[0], p[1]], rear: p => [p[0], p[1]], top: p => [p[0], -p[2]] }[view], ok = { side: q => q.n[0] > .25, front: q => q.n[2] < -.12 && q.p[2] < 0, rear: q => q.n[2] > .12 && q.p[2] > 0, top: q => q.n[1] > .2 }[view]; let best = null, bd = 1e9;
     for (const q of this.cloud) { if (!ok(q)) continue; const [x, y] = c(q.p), d = (x - a) ** 2 + (y - b) ** 2; if (d < bd) { bd = d; best = q; } } let { u, v } = best;
     for (let k = 0; k < 7; k++) { const h = 1e-3, [x, y] = c(this.point(u, v)), [xu, yu] = c(this.point(u + h, v)), [xv, yv] = c(this.point(u, v + h)), A = (xu - x) / h, B = (xv - x) / h, C = (yu - y) / h, D = (yv - y) / h, det = A * D - B * C; if (abs(det) < 1e-9) break; const ex = a - x, ey = b - y; u = clamp(u + clamp((D * ex - B * ey) / det, -.4, .4), 0, this.M - 1); v = clamp(v + clamp((A * ey - C * ex) / det, -.4, .4), 0, this.K - 1); }
     return this.at(u, v); }
@@ -72,3 +72,12 @@ export class Hull {
     return Q; }
 }
 export { along, unit, mixv, sub, cross };
+
+/** Kapalı çamurluk içi: ağzın iki dik kenarı ile üst yayı izler, dış kenarı gövde yüzeyine (edge(f, y)) oturur; a = {f, R, arch}. */
+export function archLiner(edge, a, y0 = .13, x0 = .56) {
+  const R = a.arch + .003, path = [[a.f - R, y0], [a.f - R, (y0 + a.R) / 2]], S = new Shell(); for (let k = 0; k <= 40; k++) { const t = PI * (1 - k / 40); path.push([a.f + R * cos(t), a.R + R * sin(t)]); } path.push([a.f + R, (y0 + a.R) / 2], [a.f + R, y0]);
+  const out = path.map(([f, y]) => [edge(f, y) - .0025, y, -f]), inn = path.map(([f, y]) => [x0, y, -f]), mid = [x0, a.R, -a.f];
+  for (let i = 1; i < path.length; i++) { const c = [0, a.R - path[i][1], -a.f + path[i][0]]; S.quad('well', inn[i - 1], out[i - 1], out[i], inn[i], c); S.quad('well', mid, inn[i - 1], inn[i], mid, [1, 0, 0]); }
+  S.quad('well', mid, inn[0], inn.at(-1), mid, [1, 0, 0]);
+  return S.geo('well');
+}

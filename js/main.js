@@ -14,6 +14,10 @@ import { buildRoadside } from './roadside.js';
 import { buildBridges } from './bridges.js';
 import { buildRiver } from './water.js';
 import { buildHouses } from './buildings.js';
+import { buildCity } from './city.js';
+import { buildStations } from './stations.js';
+import { buildHarbor } from './harbor.js';
+import { buildSigns } from './signs.js';
 import { buildScenery, cullDistant, stats } from './scenery.js';
 import { CARS, recordKey } from './cars.js';
 import { PAINTS, buildCar } from './carBuilder.js';
@@ -28,7 +32,7 @@ import { loadStore, saveStore } from './store.js';
 import { createPost } from './post.js';
 import { buildDetails } from './details.js';
 import { createReflections, DETAIL_LAYER } from './reflections.js';
-import { buildStreetLights } from './streetlights.js';
+import { buildStreetLights, REAL } from './streetlights.js';
 import { createRain } from './rain.js';
 import { createCarLights } from './carlights.js';
 import { createWeather } from './weather.js';
@@ -40,6 +44,10 @@ import { createOnFoot, PARKED } from './onfoot.js';
 import { hintAt } from './walker.js';
 import { parseGlb, disposeModel } from './glb.js';
 
+/** Kurulan bölümün gölgelendiricilerini hemen sürücüye verir: sürücü derlerken kurulum sürer, sonda beklenmez. Işık sayısı son hâldekiyle aynı olmalıdır; henüz eklenmemiş ışıkların yerine sayıyı tutan yedekler konur. */
+function compileAhead() { if (!scene.environment) env.refresh();
+  const n = { SpotLight: REAL + 1, PointLight: 1 }, stub = new THREE.Scene(); stub.fog = scene.fog; stub.environment = scene.environment; scene.traverse(o => { if (n[o.type]) n[o.type]--; }); for (const t in n) for (let k = 0; k < n[t]; k++) stub.add(new THREE[t]());
+  const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); renderer.setRenderTarget(target); renderer.compile(scene, camera, stub); renderer.setRenderTarget(null); target.dispose(); }
 /** Yükleme sırasında tarayıcıya çizim fırsatı verir. */
 const progress = async t => { $('go').textContent = t; await new Promise(r => setTimeout(r, 0)); };
 
@@ -48,7 +56,8 @@ await progress('Dokular hazırlanıyor…'); const textures = createTextures();
 await progress('Yüzeyler işleniyor…'); Object.assign(textures, createSurfaces());
 await progress('Dünya kuruluyor…');
 const env = createEnvironment(), { sky, sun, placeSun } = env, groundMat = buildTerrain(textures), { flagMats, road } = buildRoadside(textures, groundMat); buildRiver(textures, groundMat); buildBridges(textures);
-const lamps = buildStreetLights(buildDetails(buildScenery(textures, buildHouses(textures)))); camera.layers.enable(DETAIL_LAYER);
+const garden = buildHouses(textures); await progress('Şehir kuruluyor…'); const city = buildCity(textures, groundMat, garden), stations = buildStations(textures, garden), harbor = buildHarbor(), extraLamps = [...city.lamps, ...stations.lamps, ...harbor.lamps]; compileAhead(); await progress('Bitkiler ekiliyor…'); const kit = buildScenery(textures, garden);
+const busy = buildDetails(kit); buildSigns(); const lamps = buildStreetLights(busy, extraLamps); camera.layers.enable(DETAIL_LAYER); compileAhead();
 await progress('Araba hazırlanıyor…');
 const carView = buildCar(), skids = createSkids(), smoke = createSmoke(), rainFx = createRain(), carLights = createCarLights(carView), reflections = createReflections(sky, carView);
 
@@ -78,10 +87,10 @@ const highlightGate = () => flagMats.forEach((m, i) => { m.emissiveIntensity = i
 
 /* --- Harita: M açar ve kapatır --- */
 const beacon = createBeacon(), atlas = createMap(car, { walker: () => foot.on ? foot.me : null, close: () => showMap(false), target: p => { hud.radar.target = p; beacon.at(p); if (!p) hud.message('Hedef kaldırıldı', '', '', 1.4); },
-  teleport(road, s) { showMap(false); place(road, s, 1); if (foot.on) { foot.recall(); foot.lock(); } stopLap(); hud.message(road.name, `Rakım ${Math.round(car.y)} m`, '', 1.8); } });
+  teleport(road, s, lat = null, name = road.name) { showMap(false); place(road, s, lat ? Math.sign(lat) : 1, lat); if (foot.on) { foot.recall(); foot.lock(); } stopLap(); hud.message(name, `Rakım ${Math.round(car.y)} m`, '', 1.8); } });
 function showMap(open) { if (open === atlas.open || game.view !== 'drive') return; if (open) atlas.show(); else atlas.hide(); $('sky').hidden = open; input.clear(); if (open) foot.unlock(); else { document.activeElement?.blur(); foot.lock(); } }
 /** Aracı bir yola koyar; ekrandaki iz, sprey ve kamera yeni yere uyarlanır. */
-function place(road, s, dir) { car.reset(s, road, dir); game.road = car.q.road; game.away = 0; lap.sync(track.query(car.x, car.z, -1, {}).s); skids.cut(); rainFx.clear(); rig.snap(); }
+function place(road, s, dir, lat = null) { car.reset(s, road, dir, lat); game.road = car.q.road; game.away = 0; lap.sync(track.query(car.x, car.z, -1, {}).s); skids.cut(); rainFx.clear(); rig.snap(); }
 /** Ana yoldan ayrılınca ya da ışınlanınca süren tur sayılmaz; çizgiden yeniden başlar. */
 function stopLap() { const was = lap.running; lap.arm(track.query(car.x, car.z, -1, {}).s); hud.paintProgress(); highlightGate(); return was; }
 
@@ -158,10 +167,11 @@ async function warmUp() {
 function roam(dt) {
   const T = car.q.road, who = foot.on ? foot.me : car; if (foot.on) game.away = 0; else if (T !== track) { game.away += dt; if (game.away > .8 && game.road !== T) { game.road = T; const was = stopLap(); hud.message(T.name, was ? 'Tur durdu, çizgiden yeniden başlar' : T.note, '', 2.4); } }
   else { if (game.away) lap.sync(car.q.s); game.away = 0; if (game.road !== track && Math.abs(car.q.lat) < 6) { game.road = track; hud.message(track.name, '', '', 1.6); } }
-  const p = atlas.target; if (p && hypot(p.x - who.x, p.z - who.z) < 16) { atlas.setTarget(null); hud.radar.target = null; beacon.at(null); hud.message('Hedefe vardın', p.road.name, 'record', 2.6); }
+  const p = atlas.target; if (p && hypot(p.x - who.x, p.z - who.z) < 16) { atlas.setTarget(null); hud.radar.target = null; beacon.at(null); hud.message('Hedefe vardın', p.name || p.road.name, 'record', 2.6); }
 }
 
 /* --- Ana döngü --- */
+const floorAt = (x, z) => getGroundHeight(x, z);
 const STEP = 1 / 240, MAX_FRAME = .1, focus = new THREE.Vector3();            // sabit adım; takılmada en fazla 0,1 s telafi edilir
 let last = performance.now(), acc = 0, clock = 0, tick = 0;
 function frame(now) {
@@ -176,7 +186,7 @@ function frame(now) {
       if (playing && car.q.road === track) { const ev = lap.update(STEP, car.q.s); if (ev) { hud.lapEvent(ev); highlightGate(); } }
     }
     if (!Number.isFinite(car.x + car.z + car.yaw + car.vx + car.yawRate)) place(track, lap.prevS || START_S, 1);   // emniyet
-    skids.update(car); smoke.update(car, dt); car.hit = damp(car.hit, 0, 7, dt); car.thump = damp(car.thump, 0, 26, dt); audio.near = smooth(70, 6, riverAt(foot.on ? foot.me.x : car.x, foot.on ? foot.me.z : car.z).d);
+    skids.update(car); smoke.update(car, dt); harbor.cones.update(car, dt * game.flow, floorAt); car.hit = damp(car.hit, 0, 7, dt); car.thump = damp(car.thump, 0, 26, dt); audio.near = smooth(70, 6, riverAt(foot.on ? foot.me.x : car.x, foot.on ? foot.me.z : car.z).d);
     if (playing) { if (foot.update(dt * game.flow)) seated(); roam(dt); }
   }
   carView.sync(car, acc / STEP, dt, clock); const walking = playing && foot.on; if (walking) foot.view(dt, clock); else rig.update(dt, clock, game.view); rainFx.hint = walking ? hintAt(foot.me) : null; camera.updateMatrixWorld(); weather.update(car, camera, dt, !paused && !mapped, !carView.inside.visible); audio.update(car, !playing || atlas.open, walking ? foot.ear : null); beacon.update(clock, camera);

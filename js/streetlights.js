@@ -4,33 +4,42 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PI, abs, hypot, lerp, max, min, mod, rng, smooth } from './utils.js';
 import { track, START_S, checkpoints } from './track.js';
-import { net, roads, viewpoints } from './network.js';
+import { net, roads, viewpoints, bays } from './network.js';
+import { cityGap } from './region.js';
 import { nearDeck } from './bridges.js';
 import { scene, ATMO, keepDry } from './scene.js';
+import { obstacle } from './obstacles.js';
+import { mouths } from './network.js';
 import { visibleGround } from './terrain.js';
 import { scatter } from './scenery.js';
 import { weather } from './textures.js';
 import { solid } from './solids.js';
 import { DETAIL_LAYER } from './reflections.js';
 
-const STEP = 36, REAL = 5, POWER = 400, RANGE = 34, HEAD = { x: -2.82, y: 8.78 };
+/** Direğin orta çizgiden uzaklığı: şehirde kaldırım kenarında, yolda bariyerin arkasında. */
+const poleAt = (T, i, sd) => T.style === 'city' ? T.hw + .75 : (sd > 0 ? T.offR : T.offL)[i] + .78, WHITE = new THREE.Color(1, .93, .82);
+export const REAL = 5;                                         // gerçek ışık sayısı sabittir
+const STEP = 36, POWER = 400, RANGE = 34, HEAD = { x: -2.82, y: 8.78 };
 /** Islak yol ve yağmur damlalarının okuduğu en yakın 12 lamba: xyz konum, w güç. */
-export const NEAR = 12, lampU = { uLampP: { value: new Float32Array(NEAR * 4) }, uLampC: { value: new THREE.Color(1, .66, .34) } };
+export const NEAR = 12, lampU = { uLampP: { value: new Float32Array(NEAR * 4) }, uLampW: { value: new Float32Array(NEAR) }, uLampC: { value: new THREE.Color(1, .66, .34) } };
 const CONE = /* glsl */`float lampCone(vec3 toP){ float d = length(toP); return smoothstep(.26, .92, -toP.y / d) / (d * d + 1.); }`;
 
-/** @param busy [{ T, i, sd }] yol kenarında dolu yerler (levha, bayrak) */
-export function buildStreetLights(busy) {
+/** @param busy [{ T, i, sd }] yol kenarında dolu yerler (levha, bayrak); @param extra direksiz lambalar (kanopi, küre lamba): { x, y, z, power, white, reach, floor(x, z): zemin yüksekliği } */
+export function buildStreetLights(busy, extra = []) {
   const r = rng(58), list = [], q = {}, taken = [...busy, ...checkpoints.flatMap(s => [1, -1].map(sd => ({ T: track, i: track.idx(s), sd })))], put = (T, s, sd) => { let at = s, ok = false;
-    for (const d of [0, 6, -6, 10, -10]) { at = s + d; const i = T.idx(at), o = (sd > 0 ? T.offR : T.offL)[i], p = T.world(i, sd * (o + .78), 0, {}); if ((T !== track || abs(at - START_S) > 9) && !(T.near[i] && net.taken(p.x, p.z, T, i, 1.2)) && !nearDeck(T, i, 1) && !taken.some(b => b.T === T && b.sd === sd && min(mod(b.i - i, T.N), mod(i - b.i, T.N)) * T.ds < 4.5)) { ok = true; break; } }
+    for (const d of [0, 6, -6, 10, -10]) { at = s + d; const i = T.idx(at), p = T.world(i, sd * poleAt(T, i, sd), 0, {}); if (at < 4 || at > T.length - 4 || T.cross && T.cross[i] < 13 || !T.closed && T.style !== 'city' && (sd > 0 ? T.padR : T.padL)[i] > 5 && !T.rail[sd > 0 ? 1 : 0][i]) continue; if ((T !== track || abs(at - START_S) > 9) && !(T.style === 'city' && net.taken(p.x, p.z, T, i, -2.4)) && !(T.style !== 'city' && cityGap(p.x, p.z) < 3) && !(T.style !== 'city' && T.near[i] && net.taken(p.x, p.z, T, i, 1.2)) && !nearDeck(T, i, 1) && !taken.some(b => b.T === T && b.sd === sd && min(mod(b.i - i, T.N), mod(i - b.i, T.N)) * T.ds < 4.5)) { ok = true; break; } }
     if (!ok) return;
-    const i = T.idx(at), off = (sd > 0 ? T.offR : T.offL)[i], pad = (sd > 0 ? T.padR : T.padL)[i], p = T.world(i, sd * (off + .78), 0, {}); T.query(p.x, p.z, i, q); const y = max(visibleGround(p.x, p.z, q), q.y - .4), a = T.yaw[i] + (sd > 0 ? 0 : PI);
+    const i = T.idx(at), off = (sd > 0 ? T.offR : T.offL)[i], pad = (sd > 0 ? T.padR : T.padL)[i], p = T.world(i, sd * poleAt(T, i, sd), 0, {}); T.query(p.x, p.z, i, q); const y = T.curb ? q.y + T.curb : max(visibleGround(p.x, p.z, q), q.y - .4), a = T.yaw[i] + (sd > 0 ? 0 : PI);
     const lens = new THREE.Vector3(p.x + Math.cos(a) * HEAD.x, y + HEAD.y, p.z - Math.sin(a) * HEAD.x), aim = T.world(i, sd * max(off - 7.6 - pad * .4, 0), 0, {}); list.push({ x: p.x, y, z: p.z, r: a, s: 1, T, i, sd, lens, aim: new THREE.Vector3(aim.x, aim.y, aim.z), t: r() * .62 }); };
   for (let s = 14, n = 0; s < track.length - STEP * .6; s += STEP, n++) put(track, s, n & 1 ? -1 : 1);
+  /* Otoyol: yalnızca kavşak ve istasyon çevresi aydınlatılır */
+  { const T = mouths[0].road, spots = [...mouths.filter(m => m.host === T).map(m => m.i * T.ds), ...bays.filter(b => b.road === T && (b.kind === 'fuel' || b.kind === 'rest')).map(b => b.s)]; for (const c of spots) for (let d = -168; d <= 168; d += 42) for (const sd of [-1, 1]) if (!list.some(l => l.T === T && l.sd === sd && abs(l.i * T.ds - c - d) < 30)) put(T, c + d, sd); }
   /* Tali yollar: kıyı ve vadi boyunca seyrek dizi, dağda yalnızca kavşak ağızları; her seyir cebinde bir çift */
-  for (const T of roads) { if (T === track) continue; for (const [s, sd] of [[34, 1], [70, -1], [T.length - 34, 1], [T.length - 70, -1]]) put(T, s, sd); if (T.lampEvery) for (let s = 70 + T.lampEvery, n = 0; s < T.length - 90; s += T.lampEvery, n++) put(T, s, n & 1 ? -1 : 1); }
+  for (const T of roads) { if (T === track || T.style === 'highway') continue; if (T.style === 'city') { for (let s = 21, n = T.id; s < T.length - 10; s += T.lampEvery, n++) put(T, s, n & 1 ? -1 : 1); continue; } for (const [s, sd] of [[34, 1], [70, -1], [T.length - 34, 1], [T.length - 70, -1]]) put(T, s, sd); if (T.lampEvery) for (let s = 70 + T.lampEvery, n = 0; s < T.length - 90; s += T.lampEvery, n++) put(T, s, n & 1 ? -1 : 1); }
   for (const v of viewpoints) for (const d of [-1, 1]) { const s = v.s + d * (v.len / 2 - 3); if (!list.some(l => l.T === v.road && l.sd === v.side && abs(l.i * l.T.ds - s) < 12)) put(v.road, s, v.side); }
 
-  for (const l of list) solid(l.x, l.z, .22);
+  for (const l of list) if (l.T?.style === 'city') obstacle(l.x, l.z, .13, .13, 0, l.y, 8); else solid(l.x, l.z, .22);
+  const poles = list.slice(); for (const e of extra) list.push({ ...e, r: e.r || 0, s: 1, sd: 1, bare: true, t: r() * .3, lens: new THREE.Vector3(e.x, e.y, e.z), aim: new THREE.Vector3(e.x, e.y - 3, e.z) });
   /* --- Geometri: dişi flanş, kapaklı alt gövde, incelen direk, kavisli konsol, armatür --- */
   const steel = weather(new THREE.MeshStandardMaterial({ color: 0x5f6669, metalness: .55, roughness: .52 }), { amp: .30, freq: .8, rough: .15 });
   { const arm = new THREE.CatmullRomCurve3([[0, 7.1, 0], [0, 7.9, 0], [-.22, 8.5, 0], [-.95, 8.80, 0], [-2.45, 8.90, 0]].map(p => new THREE.Vector3(...p)));
@@ -38,30 +47,31 @@ export function buildStreetLights(busy) {
     const rim = new THREE.BoxGeometry(.56, .035, .235), parts = [new THREE.BoxGeometry(.40, .04, .40).translate(0, .10, 0), ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => new THREE.CylinderGeometry(.016, .016, .07, 6).translate(a * .15, .14, b * .15)), new THREE.CylinderGeometry(.24, .28, .34, 12).translate(0, -.08, 0),
       new THREE.CylinderGeometry(.098, .105, 1.15, 12).translate(0, .68, 0), new THREE.CylinderGeometry(.074, .100, .10, 12).translate(0, 1.30, 0), new THREE.BoxGeometry(.012, .42, .11).translate(-.104, .72, 0), new THREE.CylinderGeometry(.046, .074, 5.9, 12).translate(0, 4.25, 0), new THREE.CylinderGeometry(.056, .056, .07, 12).translate(0, 7.12, 0),
       new THREE.TubeGeometry(arm, 18, .036, 8), new THREE.CylinderGeometry(.016, .016, 1.12, 6).rotateZ(.86).translate(-.44, 8.02, 0), head.translate(HEAD.x + .02, HEAD.y + .115, 0), rim.translate(HEAD.x - .01, HEAD.y + .052, 0), new THREE.CylinderGeometry(.045, .05, .07, 8).translate(HEAD.x + .18, HEAD.y + .20, 0)];
-    scatter(mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g)), steel, list, { cell: 260 }); }
+    scatter(mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g)), steel, poles, { cell: 420, far: 900 }); }
 
   /* Cam: her lamba kendi eşiğinde yanar, ısınırken turuncudan sarıya döner */
   { const lens = new THREE.BoxGeometry(.48, .05, .20, 6, 1, 3), p = lens.attributes.position; for (let k = 0; k < p.count; k++) if (p.getY(k) < 0) p.setY(k, -.018 - .035 * (1 - (p.getX(k) / .24) ** 2) * (1 - (p.getZ(k) / .1) ** 2)); lens.computeVertexNormals();
     const mat = keepDry(new THREE.MeshStandardMaterial({ color: 0xb9b6aa, roughness: .22 })); mat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aT; varying float vT;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvT = aT;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vT;').replace('#include <emissivemap_fragment>', 'float on = smoothstep(vT, vT + .38, aLamp); totalEmissiveRadiance = mix(vec3(1., .30, .06), vec3(1., .72, .42), on) * (.015 + on * on * 21.);'); };
-    const im = new THREE.InstancedMesh(lens, mat, list.length), m = new THREE.Matrix4(); lens.setAttribute('aT', new THREE.InstancedBufferAttribute(new Float32Array(list.map(l => l.t)), 1)); list.forEach((l, k) => im.setMatrixAt(k, m.makeRotationY(l.r).setPosition(l.lens))); im.frustumCulled = false; scene.add(im); }
+    const im = new THREE.InstancedMesh(lens, mat, poles.length), m = new THREE.Matrix4(); lens.setAttribute('aT', new THREE.InstancedBufferAttribute(new Float32Array(poles.map(l => l.t)), 1)); poles.forEach((l, k) => im.setMatrixAt(k, m.makeRotationY(l.r).setPosition(l.lens))); im.frustumCulled = false; scene.add(im); }
 
   /* --- Hale: kuru gecede küçük, yağmurda geniş ve puslu --- */
-  const uH = { value: 900 }, halo = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap(l => l.lens.toArray()), 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(list.map(l => l.t), 1));
+  const uH = { value: 900 }, halo = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap(l => l.lens.toArray()), 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(list.map(l => l.t), 1)); g.setAttribute('aW', new THREE.Float32BufferAttribute(list.map(l => l.white || 0), 1));
     const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uH, uAtmo: { value: ATMO }, uC: lampU.uLampC, uFog: { value: .0007 } },
-      vertexShader: `attribute float aT; uniform vec4 uAtmo[13]; uniform float uH, uFog; varying float vA; varying float vCore;
-        void main(){ vec4 p = modelViewMatrix * vec4(position, 1.); float d = length(p.xyz), on = smoothstep(aT, aT + .38, uAtmo[2].w), rain = uAtmo[0].w; p.xyz *= 1. - min(.6 / d, .5);
+      vertexShader: `attribute float aT, aW; uniform vec4 uAtmo[13]; uniform float uH, uFog; varying float vA; varying float vCore, vW;
+        void main(){ vW = aW; vec4 p = modelViewMatrix * vec4(position, 1.); float d = length(p.xyz), on = smoothstep(aT, aT + .38, uAtmo[2].w), rain = uAtmo[0].w; p.xyz *= 1. - min(.6 / d, .5);
           float size = mix(2.2, 4.6, rain) * (1. + min(d, 240.) * .006); gl_Position = projectionMatrix * p; gl_PointSize = clamp(size * uH * projectionMatrix[1][1] * .5 / max(-p.z, .1), 3., 700.);
-          vA = on * on * mix(.34, .42, rain) * exp(-d * uFog * 1.1) * smoothstep(1., 6., d); vCore = mix(26., 13., rain); }`,
-      fragmentShader: `uniform vec3 uC; varying float vA, vCore; void main(){ float r = length(gl_PointCoord - .5) * 2.; float f = exp(-r * r * vCore * 2.4) * 1.5 + exp(-r * 7.) * .42 + exp(-r * 3.) * .05; f *= smoothstep(1., .3, r); if (f * vA < .0015) discard; gl_FragColor = vec4(uC * f * vA, 1.); }` })); m.frustumCulled = false; m.renderOrder = 6; m.layers.set(DETAIL_LAYER); scene.add(m); return m; })();
+          vA = on * on * mix(.34, .42, rain) * exp(-d * uFog * 1.1) * smoothstep(1., 6., d) * (1. - aW * .55); vCore = mix(26., 13., rain); }`,
+      fragmentShader: `uniform vec3 uC; varying float vA, vCore, vW; void main(){ float r = length(gl_PointCoord - .5) * 2.; float f = exp(-r * r * vCore * 2.4) * 1.5 + exp(-r * 7.) * .42 + exp(-r * 3.) * .05; f *= smoothstep(1., .3, r); if (f * vA < .0015) discard; gl_FragColor = vec4(mix(uC, vec3(1., .93, .82), vW) * f * vA, 1.); }` })); m.frustumCulled = false; m.renderOrder = 6; m.layers.set(DETAIL_LAYER); scene.add(m); return m; })();
 
   /* --- Uzak lambaların yere vuran ışığı: yol yüzeyini izleyen şeritler, spot ışıkla aynı düşüş --- */
-  const uFocus = { value: new THREE.Vector4(0, 0, 0, 100) }, pools = (() => { const pos = [], lamp = [], t = [], idx = [], p = {}, C = 9, R = 7;
-    for (const l of list) { const b = pos.length / 3; for (let a = -R; a <= R; a++) for (let c = 0; c < C; c++) { const T = l.T, i = T.at(l.i + a); T.world(i, lerp(-T.offL[i] + .1, T.offR[i] - .1, c / (C - 1)), .022, p); pos.push(p.x, p.y, p.z); lamp.push(...l.lens.toArray()); t.push(l.t); const k = b + (a + R) * C + c; if (a < R && c < C - 1) idx.push(k, k + 1, k + C, k + 1, k + C + 1, k + C); } }
-    const g = new THREE.BufferGeometry(), f = (n, v, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(v, s)); f('position', pos, 3); f('aPos', lamp, 3); f('aT', t, 1); g.setIndex(idx);
+  const uFocus = { value: new THREE.Vector4(0, 0, 0, 100) }, pools = (() => { const pos = [], lamp = [], t = [], pw = [], idx = [], p = {}, C = 9, R = 7, CITY_LAT = [-8.15, -5.12, -5.0, -2.4, 0, 2.4, 5.0, 5.12, 8.15];
+    for (const l of list) { const b = pos.length / 3; if (l.bare) { const W = l.reach || 7, n = 5; for (let a = 0; a < n; a++) for (let c = 0; c < n; c++) { const x = l.x + (c / (n - 1) - .5) * 2 * W, z = l.z + (a / (n - 1) - .5) * 2 * W; pos.push(x, l.floor(x, z) + .025, z); lamp.push(...l.lens.toArray()); t.push(l.t); pw.push(l.power || 1, l.white || 0); const k = b + a * n + c; if (a < n - 1 && c < n - 1) idx.push(k, k + n, k + 1, k + 1, k + n, k + n + 1); } continue; }
+      for (let a = -R; a <= R; a++) for (let c = 0; c < C; c++) { const T = l.T, i = T.at(l.i + a); const lat = T.curb ? CITY_LAT[c] : lerp(-T.offL[i] + .1, T.offR[i] - .1, c / (C - 1)); T.world(i, lat, .022 + (abs(lat) > 5.05 && T.curb ? T.curb : 0), p); pos.push(p.x, p.y, p.z); lamp.push(...l.lens.toArray()); t.push(l.t); pw.push(l.power || 1, l.white || 0); const k = b + (a + R) * C + c; if (a < R && c < C - 1) idx.push(k, k + 1, k + C, k + 1, k + C + 1, k + C); } }
+    const g = new THREE.BufferGeometry(), f = (n, v, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(v, s)); f('position', pos, 3); f('aPos', lamp, 3); f('aT', t, 1); f('aPw', pw, 2); g.setIndex(idx);
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { uAtmo: { value: ATMO }, uC: lampU.uLampC, uFocus, uFog: halo.material.uniforms.uFog },
-      vertexShader: `attribute vec3 aPos; attribute float aT; uniform vec4 uAtmo[13], uFocus; varying vec3 vL; varying float vK, vD; void main(){ vL = position - aPos; vK = smoothstep(aT, aT + .38, uAtmo[2].w); vK *= vK * smoothstep(uFocus.w * .62, uFocus.w, distance(aPos.xz, uFocus.xz)); vec4 p = modelViewMatrix * vec4(position, 1.); vD = length(p.xyz); gl_Position = projectionMatrix * p; }`,
-      fragmentShader: `uniform vec4 uAtmo[13]; uniform vec3 uC; uniform float uFog; varying vec3 vL; varying float vK, vD; ${CONE} void main(){ if (vK < .002) discard; gl_FragColor = vec4(uC * vK * lampCone(vL) * ${(POWER * .0088).toFixed(3)} * mix(1., .5, uAtmo[1].w) * exp(-vD * uFog), 1.); }` })); m.frustumCulled = false; m.renderOrder = 2; scene.add(m); return m; })();
+      vertexShader: `attribute vec3 aPos; attribute float aT; attribute vec2 aPw; uniform vec4 uAtmo[13], uFocus; varying vec3 vL; varying float vK, vD, vWh; void main(){ vWh = aPw.y; vL = position - aPos; vK = smoothstep(aT, aT + .38, uAtmo[2].w); vK *= vK * smoothstep(uFocus.w * .62, uFocus.w, distance(aPos.xz, uFocus.xz)) * aPw.x; vec4 p = modelViewMatrix * vec4(position, 1.); vD = length(p.xyz); gl_Position = projectionMatrix * p; }`,
+      fragmentShader: `uniform vec4 uAtmo[13]; uniform vec3 uC; uniform float uFog; varying vec3 vL; varying float vK, vD, vWh; ${CONE} void main(){ if (vK < .002) discard; gl_FragColor = vec4(mix(uC, vec3(1., .93, .82), vWh) * vK * lampCone(vL) * ${(POWER * .0088).toFixed(3)} * mix(1., .5, uAtmo[1].w) * exp(-vD * uFog), 1.); }` })); m.frustumCulled = false; m.renderOrder = 2; scene.add(m); return m; })();
 
   /* --- Gerçek ışıklar --- */
   const spots = Array.from({ length: REAL }, () => { const s = new THREE.SpotLight(0xffffff, 0, RANGE, 1.18, .95, 2); s.color.copy(lampU.uLampC.value); scene.add(s, s.target); return s; }), f = new THREE.Vector3(), order = list.map(l => ({ l, d: 0 }));
@@ -72,7 +82,7 @@ export function buildStreetLights(busy) {
       const sort = ahead => { f.set(camera.position.x + fx * ahead, 0, camera.position.z + fz * ahead); for (const o of order) o.d = hypot(o.l.lens.x - f.x, o.l.lens.z - f.z); order.sort((a, b) => a.d - b.d); };
       if (level <= .001) { for (const s of spots) s.intensity = 0; P.fill(0); return; }
       sort(20); const R = min(105, order[REAL].d); uFocus.value.set(f.x, 0, f.z, R);
-      spots.forEach((s, k) => { const { l, d } = order[k]; s.position.copy(l.lens); s.target.position.copy(l.aim); s.target.updateMatrixWorld(); s.intensity = POWER * on(l) * (1 - smooth(R * .62, R, d)); });
-      sort(90); const far = order[NEAR].d; for (let k = 0; k < NEAR; k++) { const { l, d } = order[k]; P[k * 4] = l.lens.x; P[k * 4 + 1] = l.lens.y; P[k * 4 + 2] = l.lens.z; P[k * 4 + 3] = POWER * on(l) * (1 - smooth(far * .7, far, d)); }
+      spots.forEach((s, k) => { const { l, d } = order[k]; s.position.copy(l.lens); s.target.position.copy(l.aim); s.target.updateMatrixWorld(); s.intensity = POWER * (l.power || 1) * on(l) * (1 - smooth(R * .62, R, d)); if (l.white) s.color.copy(WHITE); else s.color.copy(lampU.uLampC.value); });
+      sort(90); const far = order[NEAR].d; for (let k = 0; k < NEAR; k++) { const { l, d } = order[k]; P[k * 4] = l.lens.x; P[k * 4 + 1] = l.lens.y; P[k * 4 + 2] = l.lens.z; P[k * 4 + 3] = POWER * (l.power || 1) * on(l) * (1 - smooth(far * .7, far, d)); lampU.uLampW.value[k] = l.white || 0; }
     } };
 }

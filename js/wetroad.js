@@ -2,7 +2,7 @@
    Yansıma üç kaynaktan gelir: gökyüzü (ortam haritası), ekran uzayı yansıması (araba, bariyer, ağaç, direk) ve lambalar ile araç ışıklarının uzayan parlamaları. */
 import * as THREE from 'three';
 import { fbm, smooth } from './utils.js';
-import { camera, uTime } from './scene.js';
+import { camera, uTime, roofU, ROOF } from './scene.js';
 import { asTexture, pixelCanvas } from './textures.js';
 import { NEAR, lampU } from './streetlights.js';
 
@@ -25,8 +25,8 @@ export const TRACE = /* glsl */`
       if (e > bias) { if (front && t < 9.) { best = vec3(uv, .85); len = t; } front = false; } else front = true;                                      // yakın bir cismin (arabanın) altına giren ışın gökyüzünü görmez
       dt *= 1.33; t += dt; }
     vec4 c = projectionMatrix * vec4(r, 0.); if (c.w <= 0.) return best; vec2 uv = c.xy / c.w * .5 + .5; if (uv.x < 0. || uv.x > 1. || uv.y < 0. || uv.y > 1. || textureLod(uHist, uv, 0.).a < 900.) return best; len = 400.; return vec3(uv, 1.); }`;
-const PARS = TRACE + /* glsl */`
-  uniform sampler2D uPud, uWave; uniform float uTime; uniform vec4 uLampP[${NEAR}], uCarP[4]; uniform vec3 uLampC, uCarF, uCarC[4];
+const PARS = TRACE + ROOF + /* glsl */`
+  uniform sampler2D uPud, uWave; uniform float uTime; uniform vec4 uLampP[${NEAR}], uCarP[4]; uniform float uLampW[${NEAR}]; uniform vec3 uLampC, uCarF, uCarC[4];
   float wh(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   /** Düşen damlaların halkaları: hücre başına bir halka, her seferinde başka yerde. */
   vec2 ringN(vec2 p, float sp){ vec2 i = floor(p), f = fract(p) - .5; float h = wh(i), c = uTime * sp + h * 7., n = floor(c), t = c - n; vec2 d = f - (vec2(wh(i + n * 1.7 + 3.1), wh(i - n * 2.3 + 7.7)) - .5) * .56; float r = length(d), e = r - t * .42; return d / (r + 1e-3) * sin(e * 70.) * smoothstep(.075, 0., abs(e)) * (1. - t) * (1. - t); }
@@ -38,7 +38,7 @@ const PARS = TRACE + /* glsl */`
 /** Kuru yol malzemesinin gölgelendiricisine su katmanını ekler. dry: kuru kurulum işlevi. */
 export function wetRoad(params, dry, waveNrm) {
   const mat = new THREE.MeshPhysicalMaterial({ ...params, clearcoat: 1, clearcoatRoughness: .03 }), uPud = { value: puddleTex() };
-  mat.onBeforeCompile = s => { dry(s); Object.assign(s.uniforms, { uPud, uWave: { value: waveNrm }, uTime, ...history, ...lampU, ...carU });
+  mat.onBeforeCompile = s => { dry(s); Object.assign(s.uniforms, { uPud, uWave: { value: waveNrm }, uTime, ...history, ...lampU, ...carU, ...roofU });
     s.fragmentShader = s.fragmentShader.replace('#include <lights_pars_begin>', '#include <lights_pars_begin>\n' + PARS)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
         vec2 wp = vWear.xz; float dist = length(vViewPosition), solid = 1. - gk;
@@ -47,7 +47,7 @@ export function wetRoad(params, dry, waveNrm) {
         float rDry = roughnessFactor; diffuseColor.rgb *= mix(1., mix(.46, .32, film), aWet * (.55 + .45 * solid)); roughnessFactor = mix(rDry, mix(.23, .13, film) + (rDry - .78) * .22, aWet * solid); roughnessFactor = clamp(mix(roughnessFactor, rDry * .55, aWet * gk), .08, 1.);`)
       .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
         vec2 wv = texture2D(uWave, wp * .19 + uTime * vec2(.021, .013)).xy + texture2D(uWave, wp * .57 - uTime * vec2(.017, .031)).xy - 1.; float nearK = smoothstep(26., 5., dist);
-        vec2 rg = nearK > 0. && aRain > .01 ? (ringN(wp * 2.6, 1.5) + ringN(wp * 4.3 + 5., 1.9) + ringN(wp * 1.7 + 11., 1.2)) * nearK * aRain : vec2(0.);
+        vec2 rg = nearK > 0. && aRain > .01 ? (ringN(wp * 2.6, 1.5) + ringN(wp * 4.3 + 5., 1.9) + ringN(wp * 1.7 + 11., 1.2)) * nearK * aRain * (1. - underRoof(vWear)) : vec2(0.);
         vec3 waterN = normalize(nonPerturbedNormal + mat3(viewMatrix) * vec3(wv.x * .030 + rg.x * .11, 0., wv.y * .030 + rg.y * .11)), filmN = normalize(nonPerturbedNormal + mat3(viewMatrix) * vec3(wv.x * .11 + rg.x * .07, 0., wv.y * .11 + rg.y * .07));
         normal = normalize(mix(normal, filmN, aWet * solid * mix(.62, .86, film))); clearcoatNormal = waterN;`)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.clearcoat = pud; material.clearcoatRoughness = .03 + (1. - pud) * .06;')
@@ -58,8 +58,8 @@ export function wetRoad(params, dry, waveNrm) {
             vec3 blur = (textureLod(uHist, hit.xy, soft).rgb * 2. + textureLod(uHist, hit.xy + vec2(0., .006 * soft), soft).rgb + textureLod(uHist, hit.xy - vec2(0., .006 * soft), soft).rgb) * .25;
             radiance = mix(radiance, blur, k); clearcoatRadiance = mix(clearcoatRadiance, textureLod(uHist, hit.xy, clamp(log2(1. + len * .10), 0., 2.)).rgb, k); } }`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        if (aWet > .02) { vec3 vw = normalize(cameraPosition - vWear), nw = inverseTransformDirection(normal, viewMatrix), ww = inverseTransformDirection(waterN, viewMatrix); float a = max(material.roughness * material.roughness, .02), sum = 0.; vec3 add = vec3(0.);
-          if (aLamp > .001) for (int i = 0; i < ${NEAR}; i++) if (uLampP[i].w > .01) sum += uLampP[i].w * streak(uLampP[i].xyz - vWear, nw, ww, vw, a, pud); add = uLampC * min(sum * .42, 14.);
+        if (aWet > .02) { vec3 vw = normalize(cameraPosition - vWear), nw = inverseTransformDirection(normal, viewMatrix), ww = inverseTransformDirection(waterN, viewMatrix); float a = max(material.roughness * material.roughness, .02), sum = 0.; vec3 add = vec3(0.), tone = vec3(0.);
+          if (aLamp > .001) for (int i = 0; i < ${NEAR}; i++) if (uLampP[i].w > .01) { float k = uLampP[i].w * streak(uLampP[i].xyz - vWear, nw, ww, vw, a, pud); sum += k; tone += k * mix(uLampC, vec3(1., .93, .82), uLampW[i]); } add = tone / max(sum, 1e-4) * min(sum * .42, 14.);
           for (int i = 0; i < 4; i++) if (uCarP[i].w > .001) add += uCarC[i] * smoothstep(.02, .30, dot(normalize(vWear - uCarP[i].xyz), i < 2 ? -uCarF : uCarF)) * min(uCarP[i].w * streak(uCarP[i].xyz - vWear, nw, ww, vw, a, pud), 10.);
           reflectedLight.directSpecular += add * aWet * solid; }`); };
   mat.customProgramCacheKey = () => 'road-wet'; return mat;

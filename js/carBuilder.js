@@ -6,6 +6,7 @@ import { asTexture, pixelCanvas, detailTex, weather, TRIPLANAR } from './texture
 import { buildF40Body, buildF40Wheels } from './f40.js';
 import { buildSF90Body, buildSF90Wheels, sf90Materials } from './sf90.js';
 import { CARS } from './cars.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /** Kaplamalar: taban + vernik. flake: metal pullarının gücü, gloss: vernikteki yansıma kontrastı, dust: yol tozu, stripe: gövde boyunca çift şerit rengi. */
 export const PAINTS = [
@@ -18,7 +19,7 @@ export const PAINTS = [
 ];
 /** Boya gölgelendiricisi (gövdenin yerel konumundan, UV gerekmeden): metal pulları, alt kenarda yol tozu ve temas karartısı, isteğe bağlı şerit. */
 function paintMaterial(p) {
-  const m = new THREE.MeshPhysicalMaterial({ envMapIntensity: 1.1, ...p.mat });
+  const m = new THREE.MeshPhysicalMaterial({ envMapIntensity: 1.1, ...p.mat }); m.isPaint = true;
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { uDetail: { value: detailTex }, uStripe: { value: new THREE.Color(p.stripe ?? 0) }, uHasStripe: { value: p.stripe === undefined ? 0 : 1 }, uFlake: { value: (p.flake ?? 1) * .2 }, uGloss: { value: p.gloss ?? 0 }, uDust: { value: p.dust ?? 1 } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP, vNo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vNo = normal;');
@@ -41,6 +42,11 @@ function paintMaterial(p) {
   m.customProgramCacheKey = () => 'paint'; return m;
 }
 
+/** Aynı üst öğeye bağlı, aynı malzemeli ve hareketsiz parçaları tek ağda birleştirir: görünüş aynı kalır, çizim çağrısı azalır. Dönen, açılan ve gizlenen parçalar kendi gruplarında durduğu için etkilenmez. */
+function fuse(root) { const parents = []; root.traverse(o => { if (!o.isMesh) parents.push(o); }); for (const P of parents) { const sets = new Map(); for (const o of P.children) { const m = o.material; if (!o.isMesh || o.isInstancedMesh || o.children.length || Array.isArray(m) || m.transparent || !o.visible) continue; o.updateMatrix(); const still = o.matrix.elements.every((v, k) => Math.abs(v - (k % 5 ? 0 : 1)) < 1e-6); if (m.isPaint && !still) continue;      // boya tozu parçanın kendi konumundan okur
+      const k = [m.id, o.castShadow, o.receiveShadow, o.layers.mask, o.renderOrder, o.frustumCulled, Object.keys(o.geometry.attributes).sort()].join(); sets.has(k) ? sets.get(k).push(o) : sets.set(k, [o]); }
+    for (const l of sets.values()) { if (l.length < 2) continue; const g = mergeGeometries(l.map(o => { const e = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(); e.morphAttributes = {}; e.applyMatrix4(o.matrix); if (o.matrix.determinant() < 0) for (const a of Object.values(e.attributes)) for (let t = 0; t < a.count; t += 3) for (let c = 0; c < a.itemSize; c++) { const v = a.getComponent(t + 1, c); a.setComponent(t + 1, c, a.getComponent(t + 2, c)); a.setComponent(t + 2, c, v); } return e; })); const f = l[0], n = new THREE.Mesh(g, f.material); n.castShadow = f.castShadow; n.receiveShadow = f.receiveShadow; n.layers.mask = f.layers.mask; n.renderOrder = f.renderOrder; n.frustumCulled = f.frustumCulled; for (const o of l) P.remove(o); P.add(n); } } }
+
 export function buildCar() {
   const paints = PAINTS.map(p => paintMaterial(p));
   const root = new THREE.Group(), body = new THREE.Group(); root.rotation.order = 'YXZ'; root.add(body); scene.add(root);
@@ -57,7 +63,7 @@ export function buildCar() {
     gloss: new THREE.MeshPhysicalMaterial({ color: 0x08090a, roughness: .2, clearcoat: 1, ...two }),
     tyre: weather(new THREE.MeshPhysicalMaterial({ color: 0x0e0e0e, roughness: .95, specularIntensity: .35 }), { amp: .45, freq: 3, local: true }),
     rim: std({ color: 0x8a8d91, roughness: .36, metalness: .9 }), lip: std({ color: 0xa9acb0, roughness: .20, metalness: 1, ...two }), bowl: std({ color: 0x1b1d1f, roughness: .45, metalness: .6, ...two }),
-    pipe: std({ color: 0x77736d, metalness: 1, roughness: .34, ...two }), disc: std({ color: 0x6b6967, roughness: .42, metalness: 1 }), caliper: std({ color: 0x8a6a1c, metalness: .5, roughness: .42 }), seat: weather(std({ color: 0x5e1511, roughness: .95 }), { amp: .3, freq: 5, local: true }),
+    pipe: std({ color: 0x77736d, metalness: 1, roughness: .34, ...two }), disc: std({ color: 0x6b6967, roughness: .42, metalness: 1 }), caliper: std({ color: 0x2b2d30, metalness: .5, roughness: .42 }), seat: weather(std({ color: 0x5e1511, roughness: .95 }), { amp: .3, freq: 5, local: true }),
     head: std({ color: 0x9a9da0, emissive: 0xfff0d8, emissiveIntensity: 0, roughness: .15, ...two }), amber: std({ color: 0x8a4208, emissive: 0xd86a10, emissiveIntensity: .10, roughness: .25, ...two }),
     tail: std({ color: 0x5a0b08, emissive: 0xe00601, emissiveIntensity: .1, ...two, roughness: .22 }), revL: std({ color: 0x8a8a88, emissive: 0xffffff, emissiveIntensity: 0, ...two, roughness: .3 }),
     signal: std({ color: 0xa84a08, emissive: 0xf07412, emissiveIntensity: .22, ...two, roughness: .25 }), refl: new THREE.MeshPhysicalMaterial({ color: 0x3c0302, emissive: 0x900804, emissiveIntensity: .10, roughness: .12, clearcoat: 1, clearcoatRoughness: .03 }),                 // arka sinyal, tampon reflektörü
@@ -93,7 +99,7 @@ export function buildCar() {
 
   let bump = 0, ride = 0, custom = null, envTex = null;
   const reflect = o => o.traverse(n => { if (n.isMesh) for (const m of [n.material].flat()) if (m.isMeshStandardMaterial && !m.envMap && m.roughness < .6) { m.envMap = envTex; m.needsUpdate = true; } });
-  const painted = []; root.traverse(o => { if (o.material === M.paint) painted.push(o); });
+  fuse(root); const painted = []; root.traverse(o => { if (o.material === M.paint) painted.push(o); });
   const dry = o => o.traverse(n => { if (n.isMesh) for (const m of [n.material].flat()) keepDry(m); }); dry(root); paints.forEach(keepDry);                  // araba, çevrenin ıslanma koyulaşmasına girmez
   /** Seçili aracın parçalarını gösterir; own yanlışsa (yüklenen model) hepsi gizlenir. */
   const show = own => { for (const c of Object.values(fleet)) { const on = c === active; c.group.visible = own && on; if (!on) c.inside.visible = false; for (const w of c.wheels) { w.pivot.visible = own && on; w.spot.visible = on; } } };

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Altın Saat: Sahil Geçidi</title>
-<meta name="claude:search" content="Tarayıcıda çalışan 3D araba sürüş oyunu. Öğleden sonra ışığında sahil ve dağ yolundan geçen kapalı bir parkurda ve üç tali yolda Ferrari F40 ya da Ferrari SF90 Stradale sürülür; dere, köprüler, seyir tepeleri, ormanlar ve tam ekran harita vardır; arabadan inip birinci şahıs yürüyerek gezilir; istenirse kendi GLB araç modelin yüklenir. Yağmurlu hava ve ıslak yol, 24 saatlik gün döngüsü, sokak lambaları, Comfort, Sport ve Drift sürüş modları, altı kaplama, süspansiyon yüksekliği, sentetik motor sesi, radar, tur ve sektör süreleri vardır. Forza benzeri yarış, driving game, racing simulator, Three.js.">
+<meta name="claude:search" content="Tarayıcıda çalışan 3D araba sürüş oyunu. Öğleden sonra ışığında sahil ve dağ yolundan geçen kapalı bir parkurda, tali yollarda, otoyolda, şehirde ve limanda Ferrari F40 ya da Ferrari SF90 Stradale sürülür; dere, köprüler, seyir tepeleri, ormanlar ve tam ekran harita vardır; arabadan inip birinci şahıs yürüyerek gezilir; istenirse kendi GLB araç modelin yüklenir. Yağmurlu hava ve ıslak yol, 24 saatlik gün döngüsü, sokak lambaları, Comfort, Sport ve Drift sürüş modları, altı kaplama, süspansiyon yüksekliği, sentetik motor sesi, radar, tur ve sektör süreleri vardır. Forza benzeri yarış, driving game, racing simulator, Three.js.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
@@ -67,13 +67,13 @@
   <canvas id="atlasView" aria-label="Yolların, derenin ve yükseltilerin haritası"></canvas>
   <div id="atlasPick" hidden><b id="atlasPlace"></b><span id="atlasNote"></span><div><button id="atlasGo" type="button">Konuma ışınlan</button><button id="atlasMark" type="button">Hedef işaretle</button></div></div>
   <div id="atlasZoom" role="group" aria-label="Yakınlık"><button id="atlasIn" type="button" aria-label="Yakınlaş">+</button><button id="atlasOut" type="button" aria-label="Uzaklaş">−</button><button id="atlasMe" type="button">Araca git</button><button id="atlasAll" type="button">Tümü</button></div>
-  <div id="atlasBar"><ul><li><i style="background:#fff6dd"></i>Ana tur</li><li><i style="background:#ffd9a0"></i>Tali yol</li><li><i style="background:#4f9cc4"></i>Dere</li><li><i class="box" style="background:#5c7c4e"></i>Orman</li><li><i class="box" style="background:#bcb284"></i>Bozkır</li><li><i class="dot"></i>Seyir yeri</li></ul><p>Yolda bir noktaya tıkla. Sürükle, tekerlekle yakınlaş.</p><button id="atlasUnmark" type="button" hidden>Hedefi kaldır</button><button id="atlasClose" type="button">Kapat (M)</button></div>
+  <div id="atlasBar"><ul id="atlasKey"><li><i style="background:#fff6dd"></i>Ana tur</li><li><i style="background:#f0a03c"></i>Otoyol</li><li><i style="background:#ffd9a0"></i>Tali yol</li><li><i style="background:#d9a066"></i>Yayla yolu</li><li><i style="background:#f4f1e8"></i>Sokak</li><li><i style="background:#4f9cc4"></i>Dere</li><li><i class="box" style="background:#5c7c4e"></i>Orman</li><li><i class="box" style="background:#bcb284"></i>Bozkır</li></ul><p>Bir yere ya da ikona tıkla. Sürükle, tekerlekle yakınlaş.</p><button id="atlasUnmark" type="button" hidden>Hedefi kaldır</button><button id="atlasClose" type="button">Kapat (M)</button></div>
 </div>
 
 <div id="menu">
   <div>
     <h1 id="title">Altın Saat: Sahil Geçidi</h1>
-    <p id="intro">Sahilden dağ geçidine çıkan kapalı bir parkur; Dere, Zirve ve Kıyı yolları kavşaklardan ayrılır. Turu tamamla ya da haritadan bir yer seçip keşfe çık.</p>
+    <p id="intro">Sahilden dağ geçidine çıkan kapalı bir parkur; otoyol buradan şehre, limana ve yaylaya bağlanır. Turu tamamla ya da haritadan bir yer seçip keşfe çık.</p>
     <button id="go" type="button" disabled>Yükleniyor…</button>
     <dl id="keys">
       <div><dt>WASD / Oklar</dt><dd>Sürüş</dd></div>

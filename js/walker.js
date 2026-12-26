@@ -2,9 +2,10 @@
    Yön arabayla aynıdır: ileri = (−sin yaw, −cos yaw), sağ = (cos yaw, −sin yaw). */
 import { PI, sin, cos, abs, min, hypot, floor, clamp, lerp, damp, sign } from './utils.js';
 import { riverAt } from './network.js';
-import { getGroundHeight, gridAt, streamDist, T_SIZE, T_OFF } from './terrain.js';
+import { getGroundHeight, gridAt, streamDist, X0, X1, Z0, Z1 } from './terrain.js';
 import { houses } from './buildings.js';
 import { eachSolid } from './solids.js';
+import { pushOut } from './obstacles.js';
 
 export const EYE = 1.70, REACH = 3.5;                          // göz yüksekliği; arabaya binilebilen uzaklık (merkezden, m)
 const WALK = 1.9, RUN = 5.4, JUMP = 2.9, G = 9.81, BODY = .28; // m/s; sıçrama 43 cm; gövde yarıçapı
@@ -51,7 +52,7 @@ export class Walker {
 
   /** Eğim, derin su ve dünya sınırı. Kötü bir yerdeyken daha iyiye giden adım her zaman serbesttir. */
   can(x, z) {
-    const E = T_SIZE / 2 - 30; if (abs(x - T_OFF.x) > E || abs(z - T_OFF.z) > E) return false; const dx = x - this.x, dz = z - this.z, d = hypot(dx, dz); if (d < 1e-6) return true;
+    const E = 30; if (x < X0 + E || x > X1 - E || z < Z0 + E || z > Z1 - E) return false; const dx = x - this.x, dz = z - this.z, d = hypot(dx, dz); if (d < 1e-6) return true;
     const t = this.t, h = getGroundHeight(x, z, this.y, t), road = t.deck || !(t.over > 0) && abs(t.lat) < t.off;
     if (t.road.span[t.i] === 1 && !t.deck && !(t.over > 0) && abs(t.lat) < t.off + .5 && t.y - 1.75 - h < 1.85 && t.y - this.y > 1) return false;                      // tabliyenin altında baş sığmıyor
     if (!road) { if (h < -.4 && h <= getGroundHeight(this.x, this.z, this.y, t)) return false;                                                                        // deniz
@@ -62,11 +63,13 @@ export class Walker {
   /** Bariyer, korkuluk, araba, ev ve dikey nesneler. */
   push(car) {
     /* Yol kenarı: çelik bariyer ve seyir duvarı ancak zıplayarak aşılır, köprü korkuluğu aşılmaz */
-    { const q = this.t; getGroundHeight(this.x, this.z, this.y, q); const span = q.road.span[q.i] === 1, d = abs(q.lat) - q.off; if (q.over > 0 || span && !q.deck && q.y - this.y > .9) this.side = 0;
+    { const q = this.t; getGroundHeight(this.x, this.z, this.y, q); const span = q.road.span[q.i] === 1, d = abs(q.lat) - q.off; if (q.road.median[q.i] && !this.air && !(q.over > 0) && abs(q.lat) < .44 + BODY) { const k = (.44 + BODY - abs(q.lat)) * (sign(q.lat) || 1); this.x -= q.tz * k; this.z += q.tx * k; this.rail = true; }
+      if (q.over > 0 || !span && !q.road.rail[q.lat > 0 ? 1 : 0][q.i] || span && !q.deck && q.y - this.y > .9) this.side = 0;                       // şehirde ve istasyonda bariyer yok
       else { if (d < -.3) this.side = -1; else if (d > .62) this.side = 1; else if (span || !this.air) { const side = span ? -1 : this.side || (d < .1 ? -1 : 1), to = (side < 0 ? -.3 : .62) - d, k = to * sign(q.lat); this.x -= q.tz * k; this.z += q.tx * k; this.side = side; this.rail = !span && side < 0; } else this.side = d < .1 ? -1 : 1; } }
     if (car && abs(car.y - this.y) < 1.4) { const sn = sin(car.yaw), cs = cos(car.yaw), dx = this.x - car.x, dz = this.z - car.z, a = cs * dx - sn * dz, f = -sn * dx - cs * dz, [half, nose, tail] = car.spec.box, X = half + BODY, F = (f > 0 ? nose : tail) + BODY;
       if (abs(a) < X && abs(f) < F) { const px = X - abs(a), pf = F - abs(f), mx = px < pf ? sign(a || 1) * px : 0, mf = px < pf ? 0 : sign(f || 1) * pf; this.x += cs * mx - sn * mf; this.z += -sn * mx - cs * mf; } }
     eachSolid(this.x, this.z, (x, z, r) => { const dx = this.x - x, dz = this.z - z, d = hypot(dx, dz), R = r + BODY; if (d < R && d > 1e-5) { this.x += dx / d * (R - d); this.z += dz / d * (R - d); } });
+    pushOut(this, BODY, this.y);
     for (const h of houses()) { const dx = this.x - h.x, dz = this.z - h.z; if (dx * dx + dz * dz > 400) continue; const cs = cos(h.a), sn = sin(h.a), D = h.depth / 2, W = h.front / 2; let u = dx * cs - dz * sn, v = dx * sn + dz * cs; const u0 = u, v0 = v, X = D + BODY + .1, Z = W + BODY + .1;
       if (abs(u) < X && abs(v) < Z) { if (X - abs(u) < Z - abs(v)) u = sign(u) * X; else v = sign(v) * Z; }
       /* Bahçe duvarı alçaktır, üstünden atlanır; ön yüzdeki çit atlanmaz, kapısı açıktır */

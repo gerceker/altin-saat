@@ -17,8 +17,8 @@ export const hash2 = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 
 /** Değer gürültüsü (0..1); period verilirse döşenebilir. */
 export function noise2(x, y, period = 0) {
   const xi = floor(x), yi = floor(y), u = x - xi, v = y - yi, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
-  const h = period ? (a, b) => hash2(mod(a, period), mod(b, period)) : hash2;
-  return lerp(lerp(h(xi, yi), h(xi + 1, yi), su), lerp(h(xi, yi + 1), h(xi + 1, yi + 1), su), sv);
+  let x0 = xi, x1 = xi + 1, y0 = yi, y1 = yi + 1; if (period) { x0 = mod(x0, period); x1 = mod(x1, period); y0 = mod(y0, period); y1 = mod(y1, period); }
+  const a = hash2(x0, y0), b = hash2(x0, y1), p = a + (hash2(x1, y0) - a) * su, q = b + (hash2(x1, y1) - b) * su; return p + (q - p) * sv;
 }
 export function fbm(x, y, oct = 4, period = 0) {
   let s = 0, a = .5, n = 0;

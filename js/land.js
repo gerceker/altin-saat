@@ -1,15 +1,18 @@
 /* Doğal arazi, dere ve biyom maskesi: sahneyi bilmeyen saf işlevler. Arazi ağı, bitki örtüsü, zemin rengi ve harita aynı veriyi okur. */
 import { abs, min, max, hypot, exp, clamp, lerp, smooth, fbm } from './utils.js';
 import { makeRoad } from './road.js';
+import { inlet, eastness, cityGap, cityY } from './region.js';
 
-export const coastZ = x => 448 + (fbm(x * .004 + 9, 2.2, 3) - .5) * 70 + 60 * smooth(700, 1300, abs(x));
-export const ISLANDS = [[-260, 1250, 210, 95], [620, 1480, 260, 120], [150, 1330, 90, 42]];
+export const coastZ = x => 448 + (fbm(x * .004 + 9, 2.2, 3) - .5) * 70 + 60 * smooth(700, 1300, abs(x)) - inlet(x);
+export const ISLANDS = [[-260, 1250, 210, 95], [620, 1480, 260, 120], [150, 1330, 90, 42], [2350, 1700, 270, 105], [3300, 1420, 170, 70]];
 /** Dere vadisi açılmadan önceki arazi. */
-function wild(x, z) {
+export function wild(x, z) {
   const d = coastZ(x) - z, n = fbm(x * .0021 + 3, z * .0021 + 8, 5), ridge = 1 - abs(2 * fbm(x * .0032 + 40, z * .0032, 4) - 1);
   let h = d < 0 ? max(d * .085, -16) : min(d * .09, 4.2);
   h += smooth(45, 560, d) * (12 + 95 * n * ridge) + smooth(780, 1500, d) * 290 * n * ridge + smooth(60, 120, d) * (fbm(x * .03, z * .03, 3) - .5) * 7;
   { const D = hypot(x + 455, z + 745), top = 112 + max(0, D - 215) * .62 + (n - .5) * 22; if (h > top - 14) { const t = clamp((h - top + 14) / 28, 0, 1); h = lerp(h, top, t * t * (3 - 2 * t)); } }           // seyir tepesi: güneye açık yayvan sırt, arkasında kayalık yükselir
+  const east = eastness(x); if (east > 0) { let e = d < 0 ? max(d * .085, -16) : min(d * .09, 4.2); e += smooth(60, 620, d) * (7 + 34 * n * ridge) + smooth(640, 1150, d) * (16 + 60 * n) * (.6 + .8 * ridge) + smooth(1500, 2050, d) * 330 * n * ridge + smooth(60, 120, d) * (fbm(x * .03, z * .03, 3) - .5) * 5;
+    h = lerp(h, e, east); const g = cityGap(x, z); if (g < 110) h = lerp(cityY(x, z) - 1.1, h, smooth(4, 110, g)); }
   for (const [ix, iz, r, ih] of ISLANDS) h += ih * exp(-(((x - ix) ** 2 + (z - iz) ** 2) / (r * r))) * (.7 + .6 * n) * 1.2;
   return h;
 }
@@ -22,7 +25,7 @@ river.hwAt = s => lerp(4.2, 7.4, smooth(0, river.length * .85, s)) + 5 * smooth(
 river.half = Float32Array.from({ length: river.N }, (_, i) => river.hwAt(i * river.ds));
 const rq = {};
 /** Dere → { d: merkeze uzaklık, y: su yüzeyi, hw: yarı genişlik, i, s }. */
-export function riverAt(x, z, hint = -1, out = rq) { river.query(x, z, hint, out); out.d = hypot(out.lat, out.over); out.hw = river.half[out.i]; return out; }
+export function riverAt(x, z, hint = -1, out = rq) { if (x > 900 && hint < 0) { out.d = 1e4; out.hw = 5; out.y = 999; out.i = 0; out.s = 0; return out; } river.query(x, z, hint, out); out.d = hypot(out.lat, out.over); out.hw = river.half[out.i]; return out; }
 
 /** Yol ve dere yatağı kazılmadan önceki arazi: dere boyunca yayvan bir vadi açılmıştır. */
 export function naturalHeight(x, z, r = riverAt(x, z)) {

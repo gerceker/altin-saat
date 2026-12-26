@@ -28,16 +28,23 @@ export function makeRoad(o) {
   const tight = kerbs ? kerb : curv.map(k => abs(k) > .012), paved = blur(kerb.map((_, i) => { for (let d = -14; d <= 14; d++) if (tight[at(i + d)]) return hw; return narrow; }), 40);
   const zero = () => new Float32Array(N);
 
+  let bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9; for (let i = 0; i < N; i++) { bx0 = min(bx0, px[i]); bx1 = max(bx1, px[i]); bz0 = min(bz0, pz[i]); bz1 = max(bz1, pz[i]); }
   const road = {
     id: 0, name: '', ...o, hw, closed, N, ds, length, px, py, pz, tx, tz, yaw, curv, bank, offL, offR, paved, kerb,
     padL: zero(), padR: zero(),              // seyir cebi: asfaltın o yandaki ek genişliği
+    lane: o.lane || 0,                       // aracın koyulacağı şeridin orta çizgiden uzaklığı
+    median: new Uint8Array(N),               // 1: ortada beton ayırıcı var
+    rail: [new Uint8Array(N).fill(1), new Uint8Array(N).fill(1)],            // [sol, sağ] çelik bariyer
+    curb: o.curb || 0,                       // yükseltilmiş kaldırım (m)
     span: new Uint8Array(N), deck: zero(),   // 1 köprü, 2 sığ geçit; deck: köprü başından uzaklık (m)
     waterY: 0,                               // sığ geçitteki su yüzeyi
     near: null,                              // kavşak çevresinde [komşu yol, onun örneği] listeleri (network.js)
     at, blur,
+    /** Yolu çevreleyen kutuya uzaklık: uzak yollar taranmadan elenir. */
+    gap: (x, z) => hypot(max(bx0 - x, x - bx1, 0), max(bz0 - z, z - bz1, 0)),
     idx: s => at(Math.round(s / ds)),
     /** Yol çerçevesindeki noktayı dünyaya taşır: lat = sağa uzaklık, up = yol düzleminden yükseklik. Kavşakta yükseklik iki yolun karışımıdır. */
-    world(i, lat, up, out) { out.x = px[i] - tz[i] * lat; out.z = pz[i] + tx[i] * lat; out.y = (road.near?.[i] ? road.join(out.x, out.z, i) : py[i] + bank[i] * lat) + up; return out; },
+    world(i, lat, up, out) { out.x = px[i] - tz[i] * lat; out.z = pz[i] + tx[i] * lat; out.y = (road.join && road.near?.[i] ? road.join(out.x, out.z, i) : py[i] + bank[i] * lat) + up; return out; },
     /** Dünya (x,z) → yol: en yakın örnek, yanal uzaklık, yol yüksekliği, bariyer uzaklığı.
         hint = önceki örnek; yerel tepe tırmanışı kullanıldığı için maliyeti sabittir. hint < 0 bütün yolu tarar. */
     query(x, z, hint, out = {}) {
@@ -55,7 +62,7 @@ export function makeRoad(o) {
       out.over = closed || i > 0 && i < N - 1 ? 0 : i === 0 ? max(0, -al) : max(0, al);                       // açık yolun ucundan taşma
       out.y = lerp(py[j], py[k], f) + lerp(bank[j], bank[k], f) * lat;
       out.off = R ? lerp(offR[j], offR[k], f) : lerp(offL[j], offL[k], f);
-      const pad = R ? road.padR : road.padL; out.edge = road.span[i] === 1 ? 99 : hw + lerp(pad[j], pad[k], f);   // köprüde kaldırım da betondur
+      const pad = R ? road.padR : road.padL; out.edge = road.span[i] === 1 ? 99 : road.curb ? out.off + .3 : hw + lerp(pad[j], pad[k], f);   // köprüde kaldırım da betondur
       out.kerb = kerb[i]; out.road = road; out.water = road.span[i] === 2 ? road.waterY : 0;
       return out;
     },

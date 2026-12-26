@@ -69,6 +69,11 @@ Object.assign(THREE.ShaderChunk, {
 /** Malzemeyi genel ıslanmanın dışında tutar (ilk derlemeden önce çağrılır). */
 export const keepDry = m => { m.defines = { ...m.defines, DRY: '' }; return m; };
 /** Hava ve saatle ayarlanan malzemeler: unlit = ışık almayanlar (ortam parlaklığıyla çarpılır), decals = ıslanınca silinen yol lekeleri, reflectors = [malzeme, gündüz gücü]. */
+/** Kameraya en yakın çatı (benzin istasyonu kanopisi): altına yağmur düşmez. uRoof: merkez x z, yarı ölçüler; uRoofY: yön kosinüsü ve sinüsü, alt yüksekliği. */
+export const roofU = { uRoof: { value: new THREE.Vector4(0, 0, 0, 0) }, uRoofY: { value: new THREE.Vector4(1, 0, -99, 0) } }, ROOF = `uniform vec4 uRoof, uRoofY; float underRoof(vec3 p){ vec2 d = p.xz - uRoof.xy; vec2 q = abs(vec2(d.x * uRoofY.x - d.y * uRoofY.y, d.x * uRoofY.y + d.y * uRoofY.x)); return step(p.y, uRoofY.z) * smoothstep(.5, -.5, q.x - uRoof.z) * smoothstep(.5, -.5, q.y - uRoof.w); }`, roofs = [];
+/** Çatılar { x, z, hx, hz, yaw, y }: en yakını gölgelendiricilere bildirir. */
+export function nearestRoof(p) { let b = null, d = 1e9; for (const r of roofs) { const e = (r.x - p.x) ** 2 + (r.z - p.z) ** 2; if (e < d) { d = e; b = r; } } if (b) { uRoofSet(b); } return b; }
+const uRoofSet = b => { roofU.uRoof.value.set(b.x, b.z, b.hx, b.hz); roofU.uRoofY.value.set(Math.cos(b.yaw), Math.sin(b.yaw), b.y, 0); };
 export const reactive = { unlit: [], decals: [], reflectors: [] };
 scene.fog = new THREE.FogExp2(0xb0a898, .00070);
 /** Ağ oluşturup sahneye ekler. */

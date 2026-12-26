@@ -25,6 +25,10 @@ export const textCanvas = (w, h, bg, fg, text, font) => makeCanvas(w, h, g => { 
 /** Canvas'a piksel düzeyinde gürültü ekler: hiçbir yüzey düz renk kalmasın. */
 export function grain(g, w, h, amount) { const im = g.getImageData(0, 0, w, h), d = im.data; for (let k = 0; k < d.length; k += 4) { const n = (rnd() + rnd() - 1) * amount; d[k] += n; d[k + 1] += n; d[k + 2] += n * .92; } g.putImageData(im, 0, 0); }
 
+/** Aynı işin hızlısı: hazır gürültü karosu üst üste boyanır. Çok sayıda levha için; pikseller tek tek okunmaz. */
+let speck = null;
+export function grainFast(g, w, h, amount) { speck ||= makeCanvas(256, 256, c => { const im = c.createImageData(256, 256), d = im.data, r = rng(5); for (let k = 0; k < d.length; k += 4) { const n = r() + r() - 1; d[k] = d[k + 1] = d[k + 2] = n > 0 ? 255 : 0; d[k + 3] = Math.abs(n) * 255; } c.putImageData(im, 0, 0); }); g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = Math.min(1, amount / 160); g.fillStyle = g.createPattern(speck, 'repeat'); g.fillRect(0, 0, w, h); g.restore(); }
+
 /** R: iri leke, G: ince leke, B: piksel gürültüsü. Dokusu olmayan yüzeylerin mikro ayrıntısı buradan gelir. */
 export const detailTex = (() => { const a = tileNoise(256, 6, 5), b = tileNoise(256, 48, 3); return asTexture(pixelCanvas(256, 256, (x, y) => [a[y * 256 + x] * 255, b[y * 256 + x] * 255, rnd() * 255]), false); })();
 export const TRIPLANAR = /* glsl */`
@@ -105,4 +109,16 @@ export function createTextures() {
     for (let i = 0; i < 120; i++) { const f = rnd() + rnd() - 1, x = s * (.5 + f * .17), l = s * (.30 + rnd() * .62) * (1 - abs(f) * .35), ex = x + s * (f * .30 + (rnd() - .5) * .16), dry = rnd() < .55; g.strokeStyle = dry ? green(1.15 + rnd() * .55, 1.6 + rnd()) : green(.75 + rnd() * .5, .5 + rnd()); g.lineWidth = 1.8 + rnd() * 1.4; g.beginPath(); g.moveTo(x, s); g.quadraticCurveTo(x, s - l * .6, ex, s - l); g.stroke();
       if (dry && rnd() < .5) { g.fillStyle = green(1.3 + rnd() * .4, 2); g.beginPath(); g.ellipse(ex, s - l, 3, 9, (ex - x) / 120, 0, 7); g.fill(); } } });
   return { roadTex, groundTex, groundNrm, waveNrm, leafTex, needleTex, frondTex, grassTex };
+}
+
+/** Çamurluk arması: sarı kalkan, üstte üç renkli şerit. */
+let crestM; export const crestMaterial = () => crestM ||= new THREE.MeshStandardMaterial({ transparent: true, roughness: .35, map: asTexture(makeCanvas(96, 128, g => { g.beginPath(); g.moveTo(6, 8); g.lineTo(90, 8); g.lineTo(88, 74); g.quadraticCurveTo(80, 108, 48, 124); g.quadraticCurveTo(16, 108, 8, 74); g.closePath(); g.fillStyle = '#e2b007'; g.fill(); g.save(); g.clip(); for (const [i, c] of ['#1c7a3a', '#f0f0ea', '#b81a14'].entries()) { g.fillStyle = c; g.fillRect(i * 32, 0, 32, 20); } g.restore(); g.lineWidth = 5; g.strokeStyle = '#17181a'; g.stroke(); g.fillStyle = '#17181a'; g.font = '700 46px Georgia, serif'; g.textAlign = 'center'; g.fillText('F', 48, 78); }), true) });
+/** Ayna kolu: gövdenin içinden başlayıp aynanın içinde biten yassı kol; iki ucu da gömülüdür, havada kalamaz. */
+export function mirrorArm(from, to, w = .020, bend = .02) { const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to), m = a.clone().lerp(b, .5); m.y -= bend; const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a, m, b]), 10, w, 10), p = g.attributes.position, c = m.z; for (let i = 0; i < p.count; i++) p.setZ(i, c + (p.getZ(i) - c) * 1.9); g.computeVertexNormals(); return g; }
+
+/** Krom şahlanan at arması (saydam zeminde siluet). */
+export function horseMaterial() {
+  const P = [[38, 8], [46, 2], [50, 10], [60, 16], [68, 30], [66, 44], [76, 50], [88, 40], [96, 22], [90, 8], [104, 18], [108, 38], [98, 56], [86, 66], [88, 82], [78, 98], [84, 116], [76, 134], [64, 134], [70, 116], [62, 100], [58, 90], [52, 106], [38, 116], [34, 128], [24, 128], [28, 108], [42, 96], [46, 76], [38, 66], [22, 68], [12, 80], [4, 76], [16, 60], [34, 54], [22, 46], [8, 50], [6, 42], [24, 36], [40, 42], [46, 30], [40, 24], [26, 30], [20, 24], [32, 14]];
+  const map = asTexture(makeCanvas(112, 140, g => { g.clearRect(0, 0, 112, 140); g.fillStyle = '#e4e6e8'; g.beginPath(); P.forEach(([x, y], i) => { const [a, b] = P[(i + 1) % P.length], m = [(x + a) / 2, (y + b) / 2]; if (i) g.quadraticCurveTo(x, y, ...m); else g.moveTo(...m); }); g.closePath(); g.fill(); }));
+  return new THREE.MeshStandardMaterial({ map, alphaTest: .5, roughness: .25, metalness: .6 });
 }

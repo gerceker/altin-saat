@@ -1,0 +1,15 @@
+/* Yer ikonları: yuvarlak zemin üstünde beyaz işaret. Harita, açıklama satırı ve yol levhaları aynı çizimi kullanır; sahneyi bilmez. */
+export const KINDS = {
+  view: { color: '#7a4a2a', label: 'Seyir yeri' }, fuel: { color: '#a8301f', label: 'Benzin istasyonu' }, rest: { color: '#22513f', label: 'Dinlenme tesisi' }, city: { color: '#3d4652', label: 'Şehir merkezi' },
+  harbor: { color: '#1f4a7a', label: 'Liman ve drift alanı' }, bus: { color: '#2f6f73', label: 'Otobüs durağı' }, sos: { color: '#c9611c', label: 'Acil durum cebi' } };
+/** İşareti (0,0) merkezli, r yarıçaplı alana çizer. */
+export function glyph(g, kind, r, color = '#fff') { g.save(); g.scale(r, r); g.fillStyle = g.strokeStyle = color; g.lineWidth = .15; g.lineCap = g.lineJoin = 'round'; const P = (...p) => { g.beginPath(); for (let k = 0; k < p.length; k += 2) g.lineTo(p[k], p[k + 1]); };
+  if (kind === 'view') { P(-.62, .42, -.12, -.5, .16, -.02, .32, -.28, .64, .42); g.closePath(); g.fill(); }
+  else if (kind === 'fuel') { g.beginPath(); g.roundRect(-.48, -.56, .62, 1.06, .1); g.fill(); g.fillRect(-.56, .44, .78, .13); g.save(); g.globalCompositeOperation = 'source-over'; g.fillStyle = KINDS.fuel.color; g.fillRect(-.36, -.42, .38, .30); g.restore(); g.lineWidth = .11; P(.18, -.02, .32, .04, .32, .32); g.quadraticCurveTo(.34, .46, .46, .40); g.lineTo(.46, -.20); g.lineTo(.26, -.42); g.stroke(); }
+  else if (kind === 'rest') { g.lineWidth = .12; P(-.36, -.56, -.36, .56); g.stroke(); P(-.52, -.56, -.52, -.24); g.stroke(); P(-.20, -.56, -.20, -.24); g.stroke(); P(-.52, -.22, -.20, -.22); g.stroke(); g.beginPath(); g.ellipse(.32, -.28, .17, .28, 0, 0, 7); g.fill(); P(.32, 0, .32, .56); g.stroke(); }
+  else if (kind === 'city') { g.beginPath(); g.rect(-.60, -.10, .36, .62); g.rect(-.17, -.58, .38, 1.10); g.rect(.28, -.26, .34, .78); g.fill(); g.fillStyle = KINDS.city.color; for (const [x, y] of [[-.47, .06], [-.47, .28], [-.04, -.40], [-.04, -.16], [-.04, .08], [.40, -.08], [.40, .16]]) g.fillRect(x, y, .12, .11); }
+  else if (kind === 'harbor') { g.lineWidth = .13; g.beginPath(); g.arc(0, -.44, .13, 0, 7); g.stroke(); P(0, -.30, 0, .54); g.stroke(); P(-.26, -.12, .26, -.12); g.stroke(); g.beginPath(); g.moveTo(-.54, .14); g.quadraticCurveTo(-.44, .54, 0, .56); g.quadraticCurveTo(.44, .54, .54, .14); g.stroke(); }
+  else if (kind === 'bus') { g.beginPath(); g.roundRect(-.48, -.54, .96, .98, .16); g.fill(); g.beginPath(); g.roundRect(-.38, .36, .22, .22, .05); g.roundRect(.16, .36, .22, .22, .05); g.fill(); g.fillStyle = KINDS.bus.color; g.fillRect(-.35, -.32, .70, .36); g.beginPath(); g.arc(-.27, .24, .08, 0, 7); g.arc(.27, .24, .08, 0, 7); g.fill(); }
+  else { g.font = '700 .82px "Saira Semi Condensed", "Arial Narrow", Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('SOS', 0, .05); } g.restore(); }
+/** Yuvarlak harita işareti. */
+export function badge(g, kind, x, y, r) { g.save(); g.translate(x, y); g.beginPath(); g.arc(0, 0, r, 0, 7); g.fillStyle = KINDS[kind].color; g.strokeStyle = '#fff'; g.lineWidth = Math.max(1.6, r * .18); g.fill(); g.stroke(); glyph(g, kind, r * .95); g.restore(); }

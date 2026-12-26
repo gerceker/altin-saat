@@ -1,7 +1,7 @@
 /* Yağmur: kamerayı izleyen kutuda düşen çizgiler, yere çarpan damlalar ve lastiklerin kaldırdığı su spreyi. Hepsi yalnızca görseldir. */
 import * as THREE from 'three';
 import { sin, cos, min, max, exp, smooth, mod, rng } from './utils.js';
-import { scene, ATMO, uTime } from './scene.js';
+import { scene, ATMO, uTime, roofU, ROOF, nearestRoof } from './scene.js';
 import { net } from './network.js';
 import { visibleGround } from './terrain.js';
 import { NEAR, lampU } from './streetlights.js';
@@ -14,16 +14,17 @@ const LIT = /* glsl */`uniform vec4 uAtmo[13], uLampP[${NEAR}], uBeam; uniform v
   vec3 lit(vec3 p){ vec3 c = uAtmo[1].rgb * .75 + uAtmo[2].rgb * .45; for (int i = 0; i < ${NEAR}; i++) { vec3 l = p - uLampP[i].xyz; float d = length(l); c += uLampC * uLampP[i].w * smoothstep(.15, .9, -l.y / d) * .021 / (d * d * .32 + 1.); }
     vec3 b = p - uBeam.xyz; float d = length(b); return c + vec3(1., .90, .74) * uBeam.w * smoothstep(.88, .99, dot(b / max(d, .01), uBeamD)) / (d * d * .05 + 1.) * smoothstep(.4, 2., d); }`;
 
+const dry = (b, p) => { const c = cos(b.yaw), s = sin(b.yaw), x = p.x - b.x, z = p.z - b.z; return Math.abs(x * c - z * s) < b.hx && Math.abs(x * s + z * c) < b.hz; };
 export function createRain() {
   const r = rng(404), shared = { uAtmo: { value: ATMO }, ...lampU, uBeam: { value: new THREE.Vector4() }, uBeamD: { value: new THREE.Vector3(0, 0, -1) } };
   /* --- Damla çizgileri --- */
   const drops = (() => { const g = quad(); g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: DROPS * 4 }, () => r())), 4)); g.instanceCount = DROPS;
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...shared, uOff: { value: new THREE.Vector3() }, uC: { value: new THREE.Vector3() }, uRel: { value: new THREE.Vector3(0, -1, 0) }, uCar: { value: new THREE.Vector4() }, uCarY: { value: new THREE.Vector2(1, 0) }, uBox: { value: new THREE.Vector3() } },
-      vertexShader: `attribute vec4 aSeed; uniform vec3 uOff, uC, uRel; uniform vec4 uCar; uniform vec2 uCarY; uniform vec3 uBox; varying vec3 vC; varying vec2 vQ; varying float vA; ${LIT}
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...shared, uOff: { value: new THREE.Vector3() }, uC: { value: new THREE.Vector3() }, uRel: { value: new THREE.Vector3(0, -1, 0) }, uCar: { value: new THREE.Vector4() }, uCarY: { value: new THREE.Vector2(1, 0) }, uBox: { value: new THREE.Vector3() }, ...roofU },
+      vertexShader: `${ROOF} attribute vec4 aSeed; uniform vec3 uOff, uC, uRel; uniform vec4 uCar; uniform vec2 uCarY; uniform vec3 uBox; varying vec3 vC; varying vec2 vQ; varying float vA; ${LIT}
         void main(){ const vec3 B = vec3(${BOX.toArray().map(v => v.toFixed(1))}); float sp = .82 + aSeed.w * .36; vec3 p = mod(aSeed.xyz * B + uOff * vec3(1., sp, 1.) - uC, B) - .5 * B + uC, s = uRel * (.7 + aSeed.w * .6), v = cameraPosition - p; float d = length(v);
           vec3 side = normalize(cross(s, v)) * (.0016 + d * .00062); vec3 w = p + s * position.y + side * position.x; vec3 q = p - uCar.xyz; vec2 l = vec2(q.x * uCarY.x - q.z * uCarY.y, q.x * uCarY.y + q.z * uCarY.x);      // aracın içine yağmaz
           float in_ = step(abs(l.x), uBox.x) * step(abs(l.y - uBox.y), uBox.z) * step(q.y, 1.35); vec3 e = abs(p - uC) / (.5 * B);
-          vA = aSeed.w < uAtmo[0].w * 1.02 ? (1. - in_) * smoothstep(.5, 2.2, d) * smoothstep(1., .72, max(e.x, e.z)) * .34 / (1. + length(s) * .55) : 0.; vC = lit(p); vQ = position.xy;
+          vA = aSeed.w < uAtmo[0].w * 1.02 ? (1. - in_) * (1. - underRoof(p)) * smoothstep(.5, 2.2, d) * smoothstep(1., .72, max(e.x, e.z)) * .34 / (1. + length(s) * .55) : 0.; vC = lit(p); vQ = position.xy;
           gl_Position = vA < .004 ? vec4(2., 2., 2., 1.) : projectionMatrix * viewMatrix * vec4(w, 1.); }`,
       fragmentShader: 'varying vec3 vC; varying vec2 vQ; varying float vA; void main(){ gl_FragColor = vec4(vC * 1.35, vA * max(1. - vQ.x * vQ.x, 0.) * smoothstep(0., .25, vQ.y) * smoothstep(1., .7, vQ.y)); }' })); m.frustumCulled = false; m.renderOrder = 8; m.visible = false; m.layers.set(DETAIL_LAYER); scene.add(m); return m; })();
   /* --- Yere çarpan damlalar: açılan küçük taç --- */
@@ -44,10 +45,10 @@ export function createRain() {
     /** rain: yağış, wet: zemindeki su (yağmur dinse de sprey sürer); live: oyun akıyor mu. */
     update(car, camera, dt, rain, wet, live) { soak = car.water > .01 ? 1 : max(0, soak - dt * .8); const ford = car.water > .01 ? 1 : 0; wet = max(wet, soak);                                  // sığ geçitte kuru havada da su sıçrar
       const on = rain > .01; drops.visible = splash.visible = on; spray.visible = wet > .05 && live; camera.getWorldDirection(fwd);
-      if (on) { const u = drops.material.uniforms, gust = 1 + .35 * sin(uTime.value * .37) + .2 * sin(uTime.value * 1.13); vel.set(1.9 * gust, -10.5, -1.3 * gust); for (const n of ['x', 'y', 'z']) off[n] = mod(off[n] + vel[n] * dt, BOX[n] * (n === 'y' ? 1000 : 1));
+      const roof = on ? nearestRoof(camera.position) : null; if (on) { const u = drops.material.uniforms, gust = 1 + .35 * sin(uTime.value * .37) + .2 * sin(uTime.value * 1.13); vel.set(1.9 * gust, -10.5, -1.3 * gust); for (const n of ['x', 'y', 'z']) off[n] = mod(off[n] + vel[n] * dt, BOX[n] * (n === 'y' ? 1000 : 1));
         const cv = u.uRel.value; if (!first && dt > 0) { cv.copy(camera.position).sub(last).divideScalar(dt); if (cv.length() > 110) cv.set(0, 0, 0); } else cv.set(0, 0, 0); cv.multiplyScalar(-1).add(vel).multiplyScalar(.021); if (cv.length() > .95) cv.setLength(.95);                      // hızlandıkça çizgiler üstümüze yatar
         u.uC.value.copy(camera.position).addScaledVector(fwd, 11); u.uC.value.y = camera.position.y + 3.5; u.uCar.value.set(car.x, car.y, car.z, 0); u.uCarY.value.set(cos(car.yaw), sin(car.yaw)); const [half, nose, tail] = car.spec.box; u.uBox.value.set(half - .02, (tail - nose) / 2, (tail + nose) / 2 + .05);
-        sAcc = min(sAcc + dt * SPLASH / .30 * rain, 60); while (sAcc >= 1) { sAcc--; const a = Math.atan2(-fwd.x, -fwd.z) + (r() - .5) * 1.7, d = 2.2 + r() ** 1.5 * 26; g.x = camera.position.x - sin(a) * d; g.z = camera.position.z - cos(a) * d; net.query(g.x, g.z, this.hint ?? car.hint, q); if (Math.abs(q.lat) > q.off + 6) continue;
+        sAcc = min(sAcc + dt * SPLASH / .30 * rain, 60); while (sAcc >= 1) { sAcc--; const a = Math.atan2(-fwd.x, -fwd.z) + (r() - .5) * 1.7, d = 2.2 + r() ** 1.5 * 26; g.x = camera.position.x - sin(a) * d; g.z = camera.position.z - cos(a) * d; net.query(g.x, g.z, this.hint ?? car.hint, q); if (Math.abs(q.lat) > q.off + 6 || roof && dry(roof, g)) continue;
           const c = cos(car.yaw), s = sin(car.yaw), dx = g.x - car.x, dz = g.z - car.z; if (Math.abs(dx * c - dz * s) < half && Math.abs(dx * s + dz * c - (tail - nose) / 2) < (tail + nose) / 2) continue; sPos.set([g.x, visibleGround(g.x, g.z, q) + .004, g.z, .015 + r() * .026], sh * 4); sLife.set([uTime.value, .20 + r() * .16], sh * 2); sh = (sh + 1) % SPLASH; }
         splash.geometry.attributes.aP.needsUpdate = splash.geometry.attributes.aL.needsUpdate = true; }
       last.copy(camera.position); first = false;
