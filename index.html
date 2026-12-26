@@ -98,11 +98,16 @@
     <section class="step on" data-step="car" aria-label="Araç seçimi">
       <div class="who"><h1 id="carName"></h1><p id="carNote"></p><a id="credit" target="_blank" rel="noopener" hidden></a><p id="glbNote" role="status"></p><div id="glbRow"><button id="glbFlip" class="btn" type="button">Yönü çevir</button><button id="glbStock" class="btn" type="button">Yerleşik araca dön</button></div></div>
       <div class="glass" id="info">
-        <div id="infoTabs" role="tablist" aria-label="Araç ayrıntıları"><button type="button" role="tab" data-tab="tabTech">Teknik</button><button type="button" role="tab" data-tab="tabTune">Özelleştir</button></div>
+        <div id="infoTabs" role="tablist" aria-label="Araç ayrıntıları"><button type="button" role="tab" data-tab="tabTech">Teknik</button><button type="button" role="tab" data-tab="tabPaint">Boya</button><button type="button" role="tab" data-tab="tabTune">Ayar</button></div>
         <div id="tabTech" role="tabpanel"><dl id="facts"><div><dt>Güç</dt><dd id="fPower"></dd></div><div><dt>Ağırlık</dt><dd id="fMass"></dd></div><div><dt>Çekiş</dt><dd id="fDrive"></dd></div><div><dt>Vites</dt><dd id="fGears"></dd></div></dl><div id="bars"></div><p class="rec"><span id="recMode"></span><b id="recLap"></b></p><p id="recSec"></p></div>
+        <div id="tabPaint" role="tabpanel" hidden>
+          <h2>Kaplama</h2><div id="finishes" role="radiogroup" aria-label="Kaplama"></div>
+          <h2>Renk <span id="paintName"></span></h2><div id="paints" role="radiogroup" aria-label="Renk"></div>
+          <h2>Desen <span id="patternName"></span></h2><div id="patterns" role="radiogroup" aria-label="Desen"></div>
+          <div id="accentBox"><h2>Desen rengi <span id="accentName"></span></h2><div id="accents" role="radiogroup" aria-label="Desen rengi"></div></div>
+        </div>
         <div id="tabTune" role="tabpanel" hidden>
           <h2>Sürüş modu</h2><div id="modes" role="radiogroup" aria-label="Sürüş modu"></div><p id="modeNote"></p>
-          <h2>Kaplama <span id="paintName"></span></h2><div id="paints" role="radiogroup" aria-label="Kaplama"></div>
           <h2><label for="ride">Süspansiyon yüksekliği</label> <span id="rideVal"></span></h2><input id="ride" type="range" min="-40" max="50" step="5" value="0">
         </div>
         <button id="next" class="btn main" type="button">İleri: Mod Seç <span aria-hidden="true">→</span></button>
@@ -148,7 +153,7 @@
   <label class="check">Ses <input id="sound" type="checkbox" checked></label>
   <div id="keys">
     <section><h2>Sürüş</h2><dl><div><dt>WASD / Oklar</dt><dd>Sür</dd></div><div><dt>Space</dt><dd>El freni</dd></div><div><dt>1 2 3</dt><dd>Sürüş modu</dd></div><div><dt>R</dt><dd>Yola dön</dd></div><div><dt>L</dt><dd>Farlar</dd></div><div><dt>C</dt><dd>Kamera</dd></div><div><dt>Sağ tık + sürükle</dt><dd>Çevrene bak</dd></div></dl></section>
-    <section><h2>Genel</h2><dl><div><dt>G / Esc</dt><dd>Garaj, duraklat</dd></div><div><dt>M</dt><dd>Harita</dd></div><div><dt>N</dt><dd>Radar / tüm yollar</dd></div><div><dt>V</dt><dd>Ses</dd></div><div><dt>H</dt><dd>Hava *</dd></div><div><dt>T</dt><dd>Saat *</dd></div><div><dt>P</dt><dd>Kaplama *</dd></div></dl></section>
+    <section><h2>Genel</h2><dl><div><dt>G / Esc</dt><dd>Garaj, duraklat</dd></div><div><dt>M</dt><dd>Harita</dd></div><div><dt>N</dt><dd>Radar / tüm yollar</dd></div><div><dt>V</dt><dd>Ses</dd></div><div><dt>H</dt><dd>Hava *</dd></div><div><dt>T</dt><dd>Saat *</dd></div><div><dt>P</dt><dd>Boya rengi *</dd></div></dl></section>
     <section><h2>Yaya</h2><dl><div><dt>F</dt><dd>İn, bin *</dd></div><div><dt>WASD</dt><dd>Yürü</dd></div><div><dt>Shift</dt><dd>Koş</dd></div><div><dt>Space</dt><dd>Zıpla</dd></div><div><dt>Fare</dt><dd>Bak</dd></div></dl></section>
   </div><p>* Yarışta kapalıdır.</p>
 </dialog>

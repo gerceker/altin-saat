@@ -2,7 +2,7 @@
 import { $ } from './utils.js';
 import { MODES } from './physics.js';
 import { CARS, paintKey } from './cars.js';
-import { PAINTS } from './carBuilder.js';
+import { COLORS, FINISHES, PATTERNS, ACCENTS, readLook, lookName } from './paints.js';
 import { fmt } from './hud.js';
 import { ROUTES } from './routes.js';
 import { AI_DIFFICULTY_PROFILES, difficulty } from './difficulty.js';
@@ -15,7 +15,7 @@ const ORDER = ['car', 'mode', 'setup'], num = (x, n = 0) => x.toFixed(n).replace
 /** Teknik çubuklar: oyun fiziğinde Sport modunda (drift: Drift modunda) ölçülen değerlerin 0–1 karşılığı ve yazısı. */
 const BARS = [['Hız', s => s.top / 350, s => `${s.top} km/sa`], ['İvmelenme', s => 1.25 - s.t100 / 7.6, s => `0-100: ${num(s.t100, 1)} sn`], ['Yol tutuş', s => (s.g - .6) / .6, s => `${num(s.g, 2)} g`], ['Drift', s => (s.slide - .4) / .4, () => '']];
 
-/** @param on { car(id), mode(id), paint(i), ride(mm), muted(bool), quality(id), file(File), flip(), stock(), play(id), setup(değişiklik), map(), step(adım), go(), resume(), restart(), quit() } */
+/** @param on { car(id), mode(id), paint(değişiklik), ride(mm), muted(bool), quality(id), file(File), flip(), stock(), play(id), setup(değişiklik), map(), step(adım), go(), resume(), restart(), quit() } */
 export function createMenu(on) {
   const menu = $('menu'), prefs = $('prefs'), radio = (name, value, label) => `<label class="${name}"><input type="radio" name="${name}" value="${value}">${label}</label>`, pick = (name, value) => { const e = document.querySelector(`input[name=${name}][value="${value}"]`); if (e) e.checked = true; };
   let step = 'car', paused = false, play = 'free', ready = false;
@@ -25,11 +25,14 @@ export function createMenu(on) {
   for (const c of Object.values(CARS)) if (c.off) { const e = document.querySelector(`input[name=car][value=${c.id}]`); e.disabled = true; e.parentElement.title = 'Model dosyası yüklenemedi'; }
   $('cars').addEventListener('change', e => { if (e.target.name === 'car') on.car(e.target.value); });
   $('modes').innerHTML = Object.values(MODES).map((m, i) => radio('mode', m.id, `<span>${m.name}<kbd>${i + 1}</kbd></span>`)).join('');
-  $('paints').innerHTML = PAINTS.map((p, i) => radio('paint', i, `<span style="background:${p.swatch}" title="${p.name}"></span><em class="sr">${p.name}</em>`)).join('');
-  $('modes').addEventListener('change', e => on.mode(e.target.value)); $('paints').addEventListener('change', e => on.paint(+e.target.value)); $('ride').addEventListener('input', e => on.ride(+e.target.value));
+  const chip = (name, id, title, style) => radio(name, id, `<span style="${style}" title="${title}"></span><em class="sr">${title}</em>`), tone = c => `--c:${c.sw}`;
+  $('finishes').innerHTML = FINISHES.map(f => radio('finish', f.id, `<span>${f.name}</span>`)).join(''); $('paints').innerHTML = COLORS.map(c => chip('paint', c.id, c.name, tone(c))).join('');
+  $('patterns').innerHTML = PATTERNS.map(p => chip('pattern', p.id, p.name, `background:${p.css}`)).join(''); $('accents').innerHTML = ACCENTS.map(id => COLORS.find(c => c.id === id)).map(c => chip('accent', c.id, c.name, tone(c))).join('');
+  for (const [box, key] of [['finishes', 'finish'], ['paints', 'color'], ['patterns', 'pattern'], ['accents', 'accent']]) $(box).addEventListener('change', e => on.paint({ [key]: e.target.value }));
+  $('modes').addEventListener('change', e => on.mode(e.target.value)); $('ride').addEventListener('input', e => on.ride(+e.target.value));
   $('bars').innerHTML = BARS.map(([n]) => `<div><span>${n}</span><b></b><i><u></u></i></div>`).join('');
   const tabs = [...document.querySelectorAll('#infoTabs button')], tab = id => { for (const t of tabs) { const sel = t.dataset.tab === id; t.setAttribute('aria-selected', String(sel)); t.tabIndex = sel ? 0 : -1; $(t.dataset.tab).hidden = !sel; } };
-  for (const t of tabs) { t.addEventListener('click', () => tab(t.dataset.tab)); t.addEventListener('keydown', e => { if (e.code !== 'ArrowLeft' && e.code !== 'ArrowRight') return; const o = tabs.find(x => x !== t); tab(o.dataset.tab); o.focus(); }); } tab('tabTech');
+  for (const t of tabs) { t.addEventListener('click', () => tab(t.dataset.tab)); t.addEventListener('keydown', e => { const d = { ArrowLeft: -1, ArrowRight: 1 }[e.code]; if (!d) return; const o = tabs[(tabs.indexOf(t) + d + tabs.length) % tabs.length]; tab(o.dataset.tab); o.focus(); }); } tab('tabTech');
 
   /* --- 2. Mod --- */
   for (const b of document.querySelectorAll('#kinds button')) b.addEventListener('click', () => { on.play(b.dataset.play); go('setup'); });
@@ -75,6 +78,8 @@ export function createMenu(on) {
       $('glbName').textContent = busy ? 'Yükleniyor…' : custom && name ? name : 'GLB Yükle'; $('glbNote').textContent = note; $('glbNote').classList.toggle('warn', error); $('glbPick').disabled = busy; $('glbPick').classList.toggle('sel', custom); menu.classList.toggle('custom', custom); $('glbFlip').disabled = $('glbStock').disabled = busy; },
     /** opt: { paused: süren sürüşün üstünde, step } */
     show(visible, opt = {}) { menu.classList.toggle('off', !visible); menu.inert = !visible; if (!visible) { if (prefs.open) prefs.close(); document.activeElement?.blur(); return; } paused = !!opt.paused; $('resume').hidden = !paused || opt.step === 'pause'; menu.classList.toggle('paused', opt.step === 'pause'); if (opt.step) go(opt.step); },
+    /** Yükleme ekranı dururken bütün adımları neredeyse saydam çizdirir: tarayıcı katmanları ilk tıklamada değil burada hazırlar. */
+    prime(on) { menu.classList.toggle('prime', on); if (on) previews(); },
     ready() { ready = true; menu.classList.remove('load'); $('go').disabled = false; go('car'); },
     /** Duraklatma ekranındaki yarış özeti. */
     pauseNote(text) { $('pNote').textContent = text; },
@@ -88,9 +93,9 @@ export function createMenu(on) {
     quality(choice, level) { pick('gfx', choice); $('gfxName').textContent = choice === 'auto' ? `Şu an ${LEVELS[level].name.toLowerCase()}` : ''; $('gfxName').title = gpuName; document.body.classList.toggle('plain', level === 'low'); },
     /** Araç bölümünü ve sesi ayarlarla eşitler (kısayol tuşlarıyla da değişebilirler). */
     sync(s, record, ideal) {
-      const c = CARS[s.car], t = c.stats, paint = s[paintKey(s.car)]; pick('car', s.car); $('carName').textContent = c.name; $('carNote').textContent = c.note; $('credit').hidden = !c.credit; if (c.credit) { $('credit').textContent = c.credit.text; $('credit').href = c.credit.url; }
+      const c = CARS[s.car], t = c.stats, look = readLook(s[paintKey(s.car)], s.car); pick('car', s.car); $('carName').textContent = c.name; $('carNote').textContent = c.note; $('credit').hidden = !c.credit; if (c.credit) { $('credit').textContent = c.credit.text; $('credit').href = c.credit.url; }
       $('fPower').textContent = `${t.hp} bg`; $('fMass').textContent = `${c.phys.m.toLocaleString('tr')} kg`; $('fDrive').textContent = t.drive; $('fGears').textContent = `${c.phys.gears.length} ileri`; [...$('bars').children].forEach((e, k) => { const [, f, text] = BARS[k]; e.querySelector('u').style.width = `${Math.round(Math.max(.05, Math.min(1, f(t))) * 100)}%`; e.querySelector('b').textContent = text(t); });
-      PAINTS.forEach((p, i) => { const e = document.querySelector(`input[name=paint][value="${i}"]`); if (e && p.only) e.parentElement.hidden = p.only !== s.car; }); pick('mode', s.mode); pick('paint', paint); $('modeNote').textContent = c.modes[s.mode].note; $('paintName').textContent = PAINTS[paint].name;
+      for (const c of COLORS) if (c.only) document.querySelector(`input[name=paint][value="${c.id}"]`).parentElement.hidden = c.only !== s.car; pick('mode', s.mode); pick('paint', look.color.id); pick('finish', look.finish.id); pick('pattern', look.pattern.id); pick('accent', look.accent.id); $('tabPaint').style.cssText = `--a:${look.color.sw};--b:${look.accent.sw}`; $('accentBox').classList.toggle('none', !!look.pattern.solo); $('accents').inert = !!look.pattern.solo; $('patternName').textContent = look.pattern.name; $('accentName').textContent = look.accent.name; $('modeNote').textContent = c.modes[s.mode].note; $('paintName').textContent = look.color.name; $('tabPaint').setAttribute('aria-label', lookName(look));
       $('ride').value = s.ride; $('rideVal').textContent = s.ride === 0 ? 'Standart' : `${s.ride > 0 ? '+' : '−'}${Math.abs(s.ride)} mm`; $('sound').checked = !s.muted;
       $('recMode').textContent = `En iyi tur, ${MODES[s.mode].name}`; $('recLap').textContent = record.lap ? fmt(record.lap) : 'Henüz yok'; $('recSec').textContent = record.sectors.some(Boolean) ? record.sectors.map((t, i) => `S${i + 1} ${t ? fmt(t) : '–'}`).join('  ') + (ideal ? `  İdeal ${fmt(ideal)}` : '') : ''; },
   };

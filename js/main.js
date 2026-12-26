@@ -20,7 +20,8 @@ import { buildHarbor } from './harbor.js';
 import { buildSigns } from './signs.js';
 import { buildScenery, cullDistant, stats } from './scenery.js';
 import { CARS, recordKey, paintKey } from './cars.js';
-import { PAINTS, buildCar } from './carBuilder.js';
+import { buildCar } from './carBuilder.js';
+import { colorsOf, readLook, changeLook } from './paints.js';
 import { loadRX7 } from './rx7.js';
 import { loadSF90 } from './sf90.js';
 import { loadF40, F40_LOOK } from './f40glb.js';
@@ -57,7 +58,7 @@ import { routeShape } from './map.js';
 import { parseGlb, disposeModel } from './glb.js';
 import { view } from './chunks.js';
 import { SPOTS, spotOf } from './spots.js';
-import { getRoute } from './routes.js';
+import { ROUTES, getRoute } from './routes.js';
 import { LEVELS, below, guess } from './quality.js';
 
 /** Kurulan bölümün gölgelendiricilerini hemen sürücüye verir: sürücü derlerken kurulum sürer, sonda beklenmez. Işık sayısı son hâldekiyle aynı olmalıdır; henüz eklenmemiş ışıkların yerine sayıyı tutan yedekler konur. */
@@ -123,7 +124,7 @@ function nearestRival() { let b = null, d = 80; for (const r of race.rivals) { c
 function apply(change = {}) {
   Object.assign(settings, change);
   if (car.spec !== CARS[settings.car]) fitCar(CARS[settings.car]);
-  car.setMode(settings.mode); lap.setMode(recordKey(settings.car, settings.mode)); car.setRideHeight(settings.ride / 1000); carView.setPaint(settings[paintKey(settings.car)]); audio.setMuted(settings.muted); hud.radar.full = settings.fullMap;
+  car.setMode(settings.mode); lap.setMode(recordKey(settings.car, settings.mode)); car.setRideHeight(settings.ride / 1000); carView.setPaint(settings[paintKey(settings.car)], settings.car); audio.setMuted(settings.muted); hud.radar.full = settings.fullMap;
   hud.setLabels({ mode: MODES[settings.mode].name, camera: CAMERAS[rig.mode], muted: settings.muted }); menu.sync(settings, lap.record, lap.ideal); menu.quality(settings.quality, levelId()); syncPlay(); panel.sync(settings); if (Object.keys(change).length) save();
 }
 const syncPlay = () => menu.setup(settings, store.races[settings.route].lap);
@@ -190,7 +191,7 @@ async function openModel(file) {
   showModel(false, { name: file.name, buffer: await file.arrayBuffer() });
 }
 
-const menu = createMenu({ car: setCar, mode: setMode, paint: i => apply({ [paintKey(settings.car)]: i }), ride: mm => apply({ ride: mm }), muted: m => apply({ muted: m }), quality: q => { apply({ quality: q, auto: '' }); setQuality(); }, go: launch, resume, restart: () => { enter(); startRace(); }, quit: toMenu, step: stage, play: play => apply({ play }), setup: o => { apply(o); if ('spot' in o || 'route' in o) stage(); }, map: () => showMap(true, true), file: openModel, flip: () => showModel(!model.flip), stock: () => { swapModel(null); model = null; menu.model({}); } });
+const menu = createMenu({ car: setCar, mode: setMode, paint: change => { const key = paintKey(settings.car); apply({ [key]: changeLook(settings[key], settings.car, change) }); }, ride: mm => apply({ ride: mm }), muted: m => apply({ muted: m }), quality: q => { apply({ quality: q, auto: '' }); setQuality(); }, go: launch, resume, restart: () => { enter(); startRace(); }, quit: toMenu, step: stage, play: play => apply({ play }), setup: o => { apply(o); if ('spot' in o || 'route' in o) stage(); }, map: () => showMap(true, true), file: openModel, flip: () => showModel(!model.flip), stock: () => { swapModel(null); model = null; menu.model({}); } });
 const panel = createSkyPanel({ rain: rain => setSky({ rain }), hour: (hour, dragging) => setSky({ hour }, dragging) }, () => game.view === 'drive');
 const toggleMute = () => apply({ muted: !settings.muted });
 $('mute').addEventListener('click', e => { toggleMute(); e.currentTarget.blur(); });
@@ -199,7 +200,7 @@ const COMMANDS = {
   KeyR() { if (race.active) { race.recover(); return; } const T = car.q.road, facing = -sin(car.yaw) * car.q.tx - cos(car.yaw) * car.q.tz; place(T, car.q.s, T === track || facing > 0 ? 1 : -1); },                       // tali yolda gidilen yön korunur
   KeyC() { rig.set((rig.mode + 1) % CAMERAS.length); rig.snap(); apply(); },
   KeyL() { carView.lights = !carView.lights; },
-  KeyP() { if (locked() && refuse('Kaplama')) return; const key = paintKey(settings.car); let i = settings[key]; do i = (i + 1) % PAINTS.length; while (PAINTS[i].only && PAINTS[i].only !== settings.car); apply({ [key]: i }); },
+  KeyP() { if (locked() && refuse('Kaplama')) return; const key = paintKey(settings.car), list = colorsOf(settings.car), k = list.indexOf(readLook(settings[key], settings.car).color); apply({ [key]: changeLook(settings[key], settings.car, { color: list[(k + 1) % list.length].id }) }); },
   KeyN() { apply({ fullMap: !settings.fullMap }); },
   KeyH() { setSky({ rain: !settings.rain }); },
   KeyT() { setSky({ hour: (PRESETS.find(p => p[1] > settings.hour + .01) || PRESETS[0])[1] }); },                                          // sıradaki hazır saat
@@ -220,10 +221,13 @@ const input = createInput(code => {
   if (code === 'Enter') { if (!at?.closest('button, a')) menu.advance(); } else if (code === 'Escape') menu.back(); else if (code === 'KeyG') resume();
   else if (/^Digit[123]$/.test(code) && menu.step === 'car') COMMANDS[code]();
 }, () => game.view === 'drive');
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => audio.start(), { once: true, capture: true });          // ses motoru menüdeki ilk dokunuşta sessizce kurulur, sürüş başlarken değil
 document.addEventListener('visibilitychange', () => { audio.suspend(document.hidden); input.clear(); });
 
 /** Gölgelendiricileri sürücüye topluca verip bitmelerini bekler: ilk çizimde tek tek derlenmelerinden hızlıdır, sayfayı da dondurmaz. */
 async function compileAll(target) { renderer.setRenderTarget(target); const ready = renderer.compileAsync(scene, camera); renderer.setRenderTarget(null); await ready; }
+/** Parkurları ekran kartı derlerken, işlemci boştayken hesaplar ve menü adımlarını bir kez çizdirir: yarış seçilince ya da adım değişince donma olmaz. */
+async function planRoutes() { for (const r of ROUTES) { await new Promise(f => setTimeout(f, 0)); getRoute(r.id); } menu.prime(true); await new Promise(f => setTimeout(f, 300)); }
 /** Bütün dünyayı küçük bir hedefe bir kez çizer: gölgelendirici, doku ve ağlar yükleme ekranında hazırlanır, sürüşte takılma olmaz. */
 async function warmUp() {
   const target = new THREE.WebGLRenderTarget(64, 64, { type: THREE.HalfFloatType }), undo = [], put = (o, k, v) => { if (o[k] !== v) { const old = o[k]; undo.push(() => { o[k] = old; }); o[k] = v; } }, draw = () => { renderer.setRenderTarget(target); renderer.render(scene, camera); renderer.setRenderTarget(null); };
@@ -271,6 +275,6 @@ function frame(now) {
   reflections.update(); post.render(dt, reducedMotion || !playing || walking ? 0 : smooth(28, 85, car.speed) * .06);
   const fps = post.measure(raw); if (fps) { game.fps = fps; hud.setFps(fps); if (fps < 50 && raw < .5 && clock > 4) reflections.interval = Math.min(reflections.interval + 1, reflections.base + 3); }   // yavaş kartta yansıma seyrekleşir
 }
-await progress('Işıklar yakılıyor…'); camera.fov = 45; carView.sync(car, 1, 0, 0); await warmUp(); atlas.prepare(); rig.set(0, 'menu'); fitCar(CARS[settings.car]); apply(); panel.place(false); menu.ready(); syncPlay(); highlightGate();
-window.__game = { post, env, view, reflections, setQuality, LEVELS, car, game, lap, track, checkpoints, camera, renderer, scene, carView, settings, store, rig, Car, CARS, setCar, MODES, PAINTS, autopilot, GameAudio, LapTimer, audio, weather, net, roads, crossings, viewpoints, river, stats, atlas, showMap, race, raceKit, rivalView, startRace, endRace, menu, launch, toMenu, foot, swap, getGroundHeight };   // konsoldan inceleme ve test için
+await progress('Işıklar yakılıyor…'); camera.fov = 45; carView.sync(car, 1, 0, 0); await Promise.all([warmUp(), planRoutes()]); menu.prime(false); atlas.prepare(); rig.set(0, 'menu'); fitCar(CARS[settings.car]); apply(); panel.place(false); menu.ready(); syncPlay(); highlightGate();
+window.__game = { post, env, view, reflections, setQuality, LEVELS, car, game, lap, track, checkpoints, camera, renderer, scene, carView, settings, store, rig, Car, CARS, setCar, MODES, autopilot, GameAudio, LapTimer, audio, weather, net, roads, crossings, viewpoints, river, stats, atlas, showMap, race, raceKit, rivalView, startRace, endRace, menu, launch, toMenu, foot, swap, getGroundHeight };   // konsoldan inceleme ve test için
 requestAnimationFrame(frame);
