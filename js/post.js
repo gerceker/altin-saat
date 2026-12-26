@@ -71,10 +71,10 @@ export function createPost(onResize, onSlow) {
     mood(night, rain, wet) { bloom.strength = .14 + .13 * night + .07 * rain; bloom.radius = .5 + .12 * max(night, rain); bloom.threshold = 1.4 - .35 * night; hist.enabled = Q.ssr && wet > .01; if (!hist.enabled) history.ready = false; },
     render(dt, blur) { if (due) { due = false; resize(); }                                    // tuval boyutlanınca silinir: hemen ardından çizilmeli, yoksa bir kare boş görünür
       finish.uniforms.uBlur.value = blur; grade.uniforms.uSeed.value = reducedMotion ? 0 : Math.random() * 97; composer.render(dt); },
-    /** Yarım saniyede bir FPS döndürür; uzun süre 45'in altındaysa çözünürlüğü kademeli düşürür, sonra kaliteyi. */
-    measure(raw) {
-      frames++; time += raw; age += raw; if (time < .5) return 0; const fps = frames / time; slow = fps < 45 && age > 4 && raw < .5 ? slow + 1 : 0; frames = time = 0;
-      if (slow >= 4) { slow = 0; const floor = Q.res[1]; if (scale <= min(1, Q.res[0]) * .9 && onSlow()) return fps; if (scale > floor) { scale = max(floor, scale * .85); due = true; } }
+    /** Yarım saniyede bir FPS döndürür; ekran kartı yetişemiyorsa çözünürlüğü kademeli düşürür, sonra kaliteyi. judge(fps): neyin yavaşlattığı (pace.js). */
+    measure(raw, judge) {
+      frames++; time += raw; age += raw; if (time < .5) return 0; const fps = frames / time; const why = raw < .5 ? judge(fps) : ''; slow = why && age > 4 ? slow + 1 : 0; frames = time = 0;
+      if (slow >= 4) { slow = 0; if (why === 'cpu') { onSlow(); return fps; } const floor = Q.res[1]; if (scale <= min(1, Q.res[0]) * .9 && onSlow()) return fps; if (scale > floor) { scale = max(floor, scale * .85); due = true; } }
       return fps; },
   };
 }

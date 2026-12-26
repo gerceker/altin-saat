@@ -9,7 +9,7 @@ export function createSkids() {
   for (let q = 0; q < MAX; q++) idx.set([0, 1, 2, 1, 3, 2].map(k => q * 4 + k), q * 6);
   const g = new THREE.BufferGeometry(), aP = new THREE.BufferAttribute(pos, 3), aC = new THREE.BufferAttribute(clr, 4); aP.setUsage(THREE.DynamicDrawUsage); aC.setUsage(THREE.DynamicDrawUsage);
   g.setAttribute('position', aP); g.setAttribute('color', aC); g.setIndex(new THREE.BufferAttribute(idx, 1));
-  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.frustumCulled = false; scene.add(m); reactive.unlit.push([m.material, m.material.color.clone()]); reactive.decals.push(m.material);
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); m.frustumCulled = false; scene.add(m); reactive.unlit.push([m.material, m.material.color.clone()]); reactive.decals.push(m.material);
   const last = [null, null, null, null]; let head = 0;
   return { update(car) {
     let dirty = false;

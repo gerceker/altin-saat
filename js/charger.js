@@ -19,7 +19,7 @@ export function buildCharger(M, mesh, body, root, model) {
       if (name !== 'Material') return name;
       return peel(g, m, orange, 'Material');
     },
-    lib: (use, mats) => ({ under: M.paint, glass: use(new THREE.MeshPhysicalMaterial({ color: 0x0c1012, roughness: .04, transparent: true, opacity: .30, depthWrite: false, side: THREE.DoubleSide }), { envMapIntensity: 1.4 }),
+    lib: (use, mats) => ({ under: M.paint, glass: use(new THREE.MeshPhysicalMaterial({ color: 0x0c1012, roughness: .04, transparent: true, opacity: .30, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), { envMapIntensity: 1.4 }),
       decal: use(mats.Material.clone(), { map: keyed(mats.Material.map, orange), alphaTest: .5, roughness: .3, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), tailLamp: use(follow(mats['Material.006'].clone(), M.tail, 'tail', 1.4)), revLamp: use(follow(mats['Material.006'].clone(), M.revL, 'rev')), headLamp: use(follow(mats['Material.006'].clone(), M.head, 'head')) }),
     tune(m, n) { if (n === 'Material.005') { m.color.setScalar(2.4); m.envMapIntensity = 1.3; m.roughness = .75; } if (n === 'Material.001') { m.metalness = .55; m.roughness = .22; m.envMapIntensity = 1.2; } if (n === 'Material.007') { m.metalness = .6; m.roughness = .25; } if (n === 'Material.008') m.roughness = .85; },
   });

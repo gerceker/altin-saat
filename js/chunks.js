@@ -25,6 +25,12 @@ export function updateChunks(p) { let open = 0; const K = 1 / view.k;
       const k = e.on ? HYST : 1, R = e.r * (k - 1), v = d * K < e.far * k + R && (!e.near || d * K > e.near / k); if (v !== e.on) e.o.visible = e.on = v; } }
   return open; }
 
+const hidden = [];
+/** Yansıma küpünde birkaç pikselden küçük kalacak nesneleri geçici olarak kapatır. k: yarıçap / uzaklık; reach: bundan uzakta (m) yalnızca arazi ve orman örtüsü kalır */
+export function hideSmall(p, k, reach) { hidden.length = 0; const off = o => { if (o.visible) { o.visible = false; hidden.push(o); } };
+  for (const c of chunks.values()) if (c.g.visible) for (const e of c.items) { const o = e.levels ? e.levels[e.cur] : e.o; if (!o?.visible) continue; const d = Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z); if (e.r < k * d || !e.levels && d - e.r > reach) off(o); } }
+export function showSmall() { for (const o of hidden) o.visible = true; }
+
 /** Uzun bir şeridin köşe verisini paylaşan parçalar: her biri kendi bölgesinde elenir, aralarında dikiş olmaz.
     @param cols enine köşe sayısı, rows parça başına sıra */
 export function pieces(geo, cols, rows) {

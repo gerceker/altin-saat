@@ -41,6 +41,7 @@ import { createMenu } from './menu.js';
 import { loadStore, saveStore } from './store.js';
 import { createPost } from './post.js';
 import { buildDetails } from './details.js';
+import { createPace, EASE } from './pace.js';
 import { createReflections, DETAIL_LAYER } from './reflections.js';
 import { buildStreetLights, REAL } from './streetlights.js';
 import { createRain } from './rain.js';
@@ -85,7 +86,7 @@ const carView = buildCar(models), skids = createSkids(), smoke = createSmoke(), 
 /* --- Oyun durumu --- */
 const store = loadStore(), { settings } = store, save = () => saveStore(store); if (CARS[settings.car].off) settings.car = 'f40';
 const car = new Car(), lap = new LapTimer(store.records, recordKey(settings.car, settings.mode), save), audio = new GameAudio(settings.muted);
-const rig = createCameraRig(camera, car, carView), hud = createHud(car, lap), post = createPost(h => { for (const o of [smoke, rainFx, carLights, lamps, rivalView]) o.uH.value = h; }, easeOff);
+const rig = createCameraRig(camera, car, carView), hud = createHud(car, lap), pace = createPace(e => setEase(e)), post = createPost(h => { for (const o of [smoke, rainFx, carLights, lamps, rivalView]) o.uH.value = h; }, easeOff);
 setQuality();
 const weather = createWeather({ env, post, road, lamps, carLights, carView, rainFx, audio }); weather.set(settings.hour, settings.rain, true);
 const foot = createOnFoot({ camera, car, rig, audio, input: { walk: () => input.walk(), clear: () => input.clear() }, canvas: $('view'), say: (...a) => hud.message(...a) });
@@ -94,7 +95,9 @@ const game = { view: 'menu', auto: false, fps: 0, wrong: 0, flow: 1, away: 0, ro
 /* --- Grafik kalitesi --- */
 /** Geçerli kademe: seçilen ya da otomatik modda ekran kartından tahmin edilen. */
 function levelId() { return settings.quality === 'auto' ? settings.auto || guess() : settings.quality; }
-function setQuality() { const q = LEVELS[levelId()]; post.set(q); env.setShadow(...q.shadow); env.clouds.setQuality(...q.clouds); view.k = q.far; reflections.interval = reflections.base = q.mirror; }
+function setQuality() { const q = LEVELS[levelId()]; post.set(q); env.clouds.setQuality(...q.clouds); setEase(EASE[pace.level]); }
+/** Kademenin üstüne yük basamağını uygular: gölge alanı, ayrıntı uzaklığı ve yansıma sıklığı. */
+function setEase(e) { const q = LEVELS[levelId()]; env.setShadow(q.shadow[0], q.shadow[1] * e.shadow); view.k = q.far * e.far; reflections.interval = q.mirror + e.mirror; renderer.shadowMap.needsUpdate = true; }
 /** Oyun çözünürlük kısıldığı hâlde yavaşsa: otomatik modda bir kademe iner ve bunu hatırlar. */
 function easeOff() { const to = settings.quality === 'auto' && below[levelId()]; if (!to) return false; apply({ auto: to }); setQuality(); if (game.view === 'drive') hud.message(`Grafik: ${LEVELS[to].name}`, 'Akıcı oynanış için ayarlandı', '', 2.4); return true; }
 
@@ -250,9 +253,11 @@ function roam(dt) {
 /* --- Ana döngü --- */
 const floorAt = (x, z) => getGroundHeight(x, z);
 const STEP = 1 / 240, MAX_FRAME = .1, focus = new THREE.Vector3();            // sabit adım; takılmada en fazla 0,1 s telafi edilir
-let last = performance.now(), acc = 0, clock = 0, tick = 0;
+let last = performance.now(), acc = 0, clock = 0, tick = 0, still = 0;
+/** Yakında hızla hareket eden bir şey yoksa gölge haritası iki karede bir çizilir; hareket varken gölge arabanın gerisinde kalıp titrerdi. */
+function calmScene() { if (foot.on || car.speed > 1.5) return false; if (race.active) for (const r of race.rivals) if (r.v > 1.5 && hypot(r.x - car.x, r.z - car.z) < 110) return false; return true; }
 function frame(now) {
-  requestAnimationFrame(frame);
+  requestAnimationFrame(frame); const began = performance.now();
   const raw = (now - last) / 1000, dt = clamp(raw, 0, MAX_FRAME), playing = game.view === 'drive', paused = game.view === 'garage'; last = now; clock += dt; uTime.value = clock;
 
   game.flow = atlas.open ? Math.max(0, game.flow - dt * 4) : Math.min(1, game.flow + dt * 4); const mapped = game.flow === 0;
@@ -275,9 +280,9 @@ function frame(now) {
     hud.update(dt, walking ? foot.me : null); hud.prompt(atlas.open || race.active ? '' : foot.prompt()); if (race.active) { hud.radar.race.rivals = race.rivals.map(r => ({ x: r.x, z: r.z, color: race.color(r) })); raceHud.update(dt); }
   }
   if (tick++ % 6 === 0) cullDistant(camera.position);
-  reflections.update(); post.render(dt, reducedMotion || !playing || walking ? 0 : smooth(28, 85, car.speed) * .06);
-  const fps = post.measure(raw); if (fps) { game.fps = fps; hud.setFps(fps); if (fps < 50 && raw < .5 && clock > 4) reflections.interval = Math.min(reflections.interval + 1, reflections.base + 3); }   // yavaş kartta yansıma seyrekleşir
+  still = calmScene() ? still + 1 : 0; renderer.shadowMap.autoUpdate = still < 3 || tick % 2 === 0; reflections.update(); post.render(dt, reducedMotion || !playing || walking ? 0 : smooth(28, 85, car.speed) * .06);
+  pace.tick(performance.now() - began); const fps = post.measure(raw, f => playing && clock > 4 ? pace.judge(f) : ''); if (fps) { game.fps = fps; hud.setFps(fps); }
 }
 await progress('Işıklar yakılıyor…'); camera.fov = 45; carView.sync(car, 1, 0, 0); await Promise.all([warmUp(), planRoutes()]); menu.prime(false); atlas.prepare(); rig.set(0, 'menu'); fitCar(CARS[settings.car]); apply(); panel.place(false); menu.ready(); syncPlay(); highlightGate();
-window.__game = { post, env, view, reflections, setQuality, LEVELS, car, game, lap, track, checkpoints, camera, renderer, scene, carView, settings, store, rig, Car, CARS, setCar, MODES, autopilot, GameAudio, LapTimer, audio, weather, net, roads, crossings, viewpoints, river, stats, atlas, showMap, race, raceKit, rivalView, startRace, endRace, menu, launch, toMenu, foot, swap, getGroundHeight };   // konsoldan inceleme ve test için
+window.__game = { pace, post, env, view, reflections, setQuality, LEVELS, car, game, lap, track, checkpoints, camera, renderer, scene, carView, settings, store, rig, Car, CARS, setCar, MODES, autopilot, GameAudio, LapTimer, audio, weather, net, roads, crossings, viewpoints, river, stats, atlas, showMap, race, raceKit, rivalView, startRace, endRace, menu, launch, toMenu, foot, swap, getGroundHeight };   // konsoldan inceleme ve test için
 requestAnimationFrame(frame);

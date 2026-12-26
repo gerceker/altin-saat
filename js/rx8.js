@@ -11,7 +11,7 @@ export const buildRX8 = (M, mesh, body, root, model) => Object.assign(buildModel
     if (name === 'CaarPaint') return 'paint'; if (name === 'RX8phong4SG1') return 'glass'; if (name === 'light_glass') return 'cover'; if (name === 'red_glass') return 'redGlass'; if (name === 'Orange_glass') return 'amber';
     if (name === 'Light_C') return split(g, c => c.z < 0 ? 'headLamp' : Math.abs(c.x) > .4 && c.y > .6 ? 'tailLamp' : name); return name;
   },
-  lib: (use, mats) => ({ ...clearGlass(use), redGlass: use(new THREE.MeshPhysicalMaterial({ color: 0x7a0404, roughness: .05, transparent: true, opacity: .68, depthWrite: false, side: THREE.DoubleSide }), { envMapIntensity: 1.2 }),
+  lib: (use, mats) => ({ ...clearGlass(use), redGlass: use(new THREE.MeshPhysicalMaterial({ color: 0x7a0404, roughness: .05, transparent: true, opacity: .68, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), { envMapIntensity: 1.2 }),
     headLamp: use(follow(mats.Light_C.clone(), M.head, 'head', .3)), tailLamp: use(follow(mats.Light_C.clone(), M.tail, 'tail', .8)) }),
   tune(m, n) {
     if (n === 'Chassis') { shrink(m, 1024); m.normalMap = null; } if (/^(Chassis|Grille_1|grille_2|Badges)$/.test(n)) { m.transparent = false; m.alphaTest = .4; m.metalness = .2; }                    // 4096'lık şasi dokusu alttan görünür, küçüğü yeter

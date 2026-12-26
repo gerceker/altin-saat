@@ -144,6 +144,6 @@ export function keyed(map, isPaint) {
 /** Gereğinden büyük dokuyu küçültür (ekran kartı belleği). */
 export function shrink(m, size) { const c = document.createElement('canvas'); c.width = c.height = size; c.getContext('2d').drawImage(m.map.image, 0, 0, size, size); const t = m.map.clone(); t.source = new THREE.Source(c); t.needsUpdate = true; m.map = t; }
 /** Araba camı ve lamba kapağı. */
-export const clearGlass = use => { const f = (color, opacity, e) => use(new THREE.MeshPhysicalMaterial({ color, roughness: .04, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }), { envMapIntensity: e }); return { glass: f(0x0b0e10, .36, 1.4), cover: f(0x101316, .10, 1.3) }; };
+export const clearGlass = use => { const f = (color, opacity, e) => use(new THREE.MeshPhysicalMaterial({ color, roughness: .04, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }), { envMapIntensity: e }); return { glass: f(0x0b0e10, .36, 1.4), cover: f(0x101316, .10, 1.3) }; };
 /** Işığı oyunun bir lambasını (M.tail, M.head…) izleyen, kendi dokusunu koruyan malzeme. */
 export function follow(m, lamp, kind, gain = 1) { m.emissive.copy(lamp.emissive); m.emissiveMap = m.map; Object.defineProperty(m, 'emissiveIntensity', { get: () => lamp.emissiveIntensity * gain, set() {} }); m.userData.lamp = kind; return m; }

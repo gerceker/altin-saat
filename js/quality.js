@@ -5,8 +5,8 @@ import { renderer } from './scene.js';
     mirror: kaç karede bir yansıma yüzü çizileceği; clouds: bulut haritasının genişliği ve kaç karede bir dilim işleneceği; bloom, blur, ssr: parıltı, hız bulanıklığı, ıslak yol yansıması */
 export const LEVELS = {
   low: { name: 'Düşük', res: [.8, .5], msaa: 0, shadow: [1024, 48], far: .5, mirror: 8, clouds: [2048, 3], bloom: false, blur: false, ssr: false },
-  mid: { name: 'Orta', res: [1, .6], msaa: 2, shadow: [2048, 64], far: .75, mirror: 3, clouds: [2048, 1], bloom: true, blur: true, ssr: true },
-  high: { name: 'Yüksek', res: [1.75, .7], msaa: 4, shadow: [4096, 80], far: 1, mirror: 1, clouds: [4096, 1], bloom: true, blur: true, ssr: true },
+  mid: { name: 'Orta', res: [1, .6], msaa: 2, shadow: [2048, 64], far: .75, mirror: 4, clouds: [2048, 1], bloom: true, blur: true, ssr: true },
+  high: { name: 'Yüksek', res: [1.75, .7], msaa: 4, shadow: [4096, 80], far: 1, mirror: 3, clouds: [4096, 1], bloom: true, blur: true, ssr: true },
 };
 export const CHOICES = ['auto', 'low', 'mid', 'high'], below = { high: 'mid', mid: 'low' };
 
