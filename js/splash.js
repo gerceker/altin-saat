@@ -46,7 +46,7 @@ function hide() {
 
 export const splash = {
   /** Ekran açıkken doğru: oyun tuşları ve benzetim bekler. */
-  busy: true, FADE_OUT,
+  busy: true, leaving: false, FADE_OUT,
   /** Açılıştaki gerçek ilerleme. Çubuk, bir sonraki adımın payına doğru ağır ağır ilerler. */
   async step(text, from, to, ms = 2500) {
     $('loadText').textContent = text; if (filled() < from) { fill(from, 200); if (!still) await wait(30); } fill(to, ms);
@@ -58,9 +58,9 @@ export const splash = {
   async finish() { fill(1, 350); await wait(400); this.busy = false; hide(); },
   /** Sürüşe geçiş: ekran kapanınca work çalışır, metinler sırayla görünür, sonra reveal çağrılıp ekran açılır. Tık, Enter ya da Boşluk geçer. */
   async run(texts, work, reveal) {
-    if (this.busy) return; this.busy = true; const skipped = new Promise(r => { skip = r; });
+    if (this.busy) return; this.busy = this.leaving = true; const skipped = new Promise(r => { skip = r; });
     try { show(false); $('loadText').textContent = texts[0]; await wait(FADE_IN + 40); work(); fill(1, HOLD); for (let i = 0; i < texts.length; i++) { $('loadText').textContent = texts[i]; if (await Promise.race([skipped, wait(HOLD / texts.length)]) === true) { fill(1, 120); await wait(140); break; } } }
-    finally { this.busy = false; reveal(); hide(); }
+    finally { this.busy = this.leaving = false; reveal(); hide(); }
   },
 };
 const early = () => performance.now() - openedAt < 600;                      // ekranı açan basış onu geçmesin

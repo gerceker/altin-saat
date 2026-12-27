@@ -16,7 +16,7 @@ const ORDER = ['car', 'mode', 'setup'], num = (x, n = 0) => x.toFixed(n).replace
 /** Teknik çubuklar: oyun fiziğinde Sport modunda (drift: Drift modunda) ölçülen değerlerin 0–1 karşılığı ve yazısı. */
 const BARS = [['Hız', s => s.top / 350, s => `${s.top} km/sa`], ['İvmelenme', s => 1.25 - s.t100 / 7.6, s => `0-100: ${num(s.t100, 1)} sn`], ['Yol tutuş', s => (s.g - .6) / .6, s => `${num(s.g, 2)} g`], ['Drift', s => (s.slide - .4) / .4, () => '']];
 
-/** @param on { car(id), mode(id), gearbox(elle mi), paint(değişiklik), ride(mm), muted(bool), quality(id), file(File), flip(), stock(), play(id), setup(değişiklik), map(), step(adım), go(), resume(), restart(), quit() } */
+/** @param on { car(id), mode(id), gearbox(elle mi), paint(değişiklik), ride(mm), muted(bool), music(bool), quality(id), file(File), flip(), stock(), play(id), setup(değişiklik), map(), step(adım), go(), resume(), restart(), quit() } */
 export function createMenu(on) {
   const menu = $('menu'), prefs = $('prefs'), radio = (name, value, label) => `<label class="${name}"><input type="radio" name="${name}" value="${value}">${label}</label>`, pick = (name, value) => { const e = document.querySelector(`input[name=${name}][value="${value}"]`); if (e) e.checked = true; };
   let step = 'car', paused = false, play = 'free', ready = false;
@@ -62,7 +62,7 @@ export function createMenu(on) {
 
   /* --- Ayarlar / Kontroller --- */
   for (const id of ['prefsOpen', 'pPrefs']) $(id).addEventListener('click', () => prefs.showModal()); $('prefsClose').addEventListener('click', () => prefs.close()); prefs.addEventListener('click', e => { if (e.target === prefs) prefs.close(); });
-  $('sound').addEventListener('change', e => on.muted(!e.target.checked));
+  $('sound').addEventListener('change', e => on.muted(!e.target.checked)); $('music').addEventListener('change', e => on.music(e.target.checked));
   $('gfx').innerHTML = [['auto', 'Otomatik'], ...Object.entries(LEVELS).map(([id, q]) => [id, q.name])].map(([id, name]) => `<label class="mode"><input type="radio" name="gfx" value="${id}"><span>${name}</span></label>`).join(''); $('gfx').addEventListener('change', e => on.quality(e.target.value)); $('gfxNote').hidden = !software;
 
   /* GLB: kartla seçilir ya da pencerenin herhangi bir yerine bırakılır */
@@ -98,7 +98,7 @@ export function createMenu(on) {
       const c = CARS[s.car], t = c.stats, look = readLook(s[paintKey(s.car)], s.car); pick('car', s.car); if (s.car !== inView) { inView = s.car; document.querySelector(`input[name=car][value=${s.car}]`).parentElement.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } $('carName').textContent = c.name; $('carNote').textContent = c.note; $('credit').hidden = !c.credit; if (c.credit) { $('credit').textContent = c.credit.text; $('credit').href = c.credit.url; } const w = SOUND_CREDIT[s.car]; $('voiceCredit').hidden = !w; if (w) { $('voiceCredit').textContent = w.text; $('voiceCredit').href = w.url; }
       $('fPower').textContent = `${t.hp} bg`; $('fMass').textContent = `${c.phys.m.toLocaleString('tr')} kg`; $('fDrive').textContent = t.drive; $('fGears').textContent = `${c.phys.gears.length} ileri`; [...$('bars').children].forEach((e, k) => { const [, f, text] = BARS[k]; e.querySelector('u').style.width = `${Math.round(Math.max(.05, Math.min(1, f(t))) * 100)}%`; e.querySelector('b').textContent = text(t); });
       for (const c of COLORS) if (c.only) document.querySelector(`input[name=paint][value="${c.id}"]`).parentElement.hidden = c.only !== s.car; pick('mode', s.mode); pick('box', s.manual ? 'manual' : 'auto'); $('boxNote').textContent = s.manual ? 'E büyütür, Q küçültür. Geri vites için dur, R görünene kadar Q.' : 'Vitesi araba değiştirir. Sürerken B ile geçersin.'; pick('paint', look.color.id); pick('finish', look.finish.id); pick('pattern', look.pattern.id); pick('accent', look.accent.id); $('tabPaint').style.cssText = `--a:${look.color.sw};--b:${look.accent.sw}`; $('accentBox').classList.toggle('none', !!look.pattern.solo); $('accents').inert = !!look.pattern.solo; $('patternName').textContent = look.pattern.name; $('accentName').textContent = look.accent.name; $('modeNote').textContent = c.modes[s.mode].note; $('paintName').textContent = look.color.name; $('tabPaint').setAttribute('aria-label', lookName(look));
-      $('ride').value = s.ride; $('rideVal').textContent = s.ride === 0 ? 'Standart' : `${s.ride > 0 ? '+' : '−'}${Math.abs(s.ride)} mm`; $('sound').checked = !s.muted;
+      $('ride').value = s.ride; $('rideVal').textContent = s.ride === 0 ? 'Standart' : `${s.ride > 0 ? '+' : '−'}${Math.abs(s.ride)} mm`; $('sound').checked = !s.muted; $('music').checked = s.music;
       $('recMode').textContent = `En iyi tur, ${MODES[s.mode].name}`; $('recLap').textContent = record.lap ? fmt(record.lap) : 'Henüz yok'; $('recSec').textContent = record.sectors.some(Boolean) ? record.sectors.map((t, i) => `S${i + 1} ${t ? fmt(t) : '–'}`).join('  ') + (ideal ? `  İdeal ${fmt(ideal)}` : '') : ''; },
   };
 }

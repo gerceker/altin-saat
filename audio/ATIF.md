@@ -25,4 +25,10 @@ Kayıtlar [Freesound](https://freesound.org) sitesindendir.
 
 Kayıtlar değiştirildi: kısa bölümler seçildi, devirleri sabitlendi, tek kanala indirildi, kesintisiz döngüye çevrildi, tonları dengelendi. Kayıtta bulunmayan yüksek devirler, en yakın bölümün perdesi yükseltilerek elde edildi.
 
+## Müzik
+
+`menu.mp3`: “Gated Industrial Clicks”, [Suno](https://suno.com) ücretsiz planıyla yapıldı. Yalnızca ticari olmayan kullanım içindir; oyundan para kazanılacaksa çıkarılmalıdır.
+
+## Hesaplanan sesler
+
 `rx7.wav` ve `rx8.wav` kayıt değildir, hesaplanarak üretildi.

@@ -43,6 +43,7 @@ import { createPost } from './post.js';
 import { buildDetails } from './details.js';
 import { createPace, EASE } from './pace.js';
 import { splash } from './splash.js';
+import { music } from './music.js';
 import { fetchSound, CLIPS } from './sounds.js';
 import { createReflections, DETAIL_LAYER } from './reflections.js';
 import { buildStreetLights, REAL } from './streetlights.js';
@@ -211,7 +212,7 @@ async function openModel(file) {
   showModel(false, { name: file.name, buffer: await file.arrayBuffer() });
 }
 
-const menu = createMenu({ car: setCar, mode: setMode, gearbox: setGearbox, paint: change => { const key = paintKey(settings.car); apply({ [key]: changeLook(settings[key], settings.car, change) }); }, ride: mm => apply({ ride: mm }), muted: m => apply({ muted: m }), quality: q => { apply({ quality: q, auto: '' }); setQuality(); }, go: depart, resume, restart: () => { enter(); startRace(); }, quit: toMenu, step: stage, play: play => apply({ play }), setup: o => { apply(o); if ('spot' in o || 'route' in o) stage(); }, map: () => showMap(true, true), file: openModel, flip: () => showModel(!model.flip), stock: () => { swapModel(null); model = null; menu.model({}); } });
+const menu = createMenu({ car: setCar, mode: setMode, gearbox: setGearbox, paint: change => { const key = paintKey(settings.car); apply({ [key]: changeLook(settings[key], settings.car, change) }); }, ride: mm => apply({ ride: mm }), muted: m => apply({ muted: m }), music: m => apply({ music: m }), quality: q => { apply({ quality: q, auto: '' }); setQuality(); }, go: depart, resume, restart: () => { enter(); startRace(); }, quit: toMenu, step: stage, play: play => apply({ play }), setup: o => { apply(o); if ('spot' in o || 'route' in o) stage(); }, map: () => showMap(true, true), file: openModel, flip: () => showModel(!model.flip), stock: () => { swapModel(null); model = null; menu.model({}); } });
 const panel = createSkyPanel({ rain: rain => setSky({ rain }), hour: (hour, dragging) => setSky({ hour }, dragging) }, () => game.view === 'drive');
 const toggleMute = () => apply({ muted: !settings.muted });
 $('mute').addEventListener('click', e => { toggleMute(); e.currentTarget.blur(); });
@@ -242,7 +243,7 @@ const input = createInput(code => {
   else if (/^Digit[123]$/.test(code) && menu.step === 'car') COMMANDS[code]();
 }, () => game.view === 'drive');
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { audio.start(); for (const id of [...Object.keys(CLIPS), ...Object.keys(CARS)]) fetchSound(id, audio.ctx); }, { once: true, capture: true });          // ses motoru menüdeki ilk dokunuşta sessizce kurulur, sürüş başlarken değil
-document.addEventListener('visibilitychange', () => { audio.suspend(document.hidden); input.clear(); });
+document.addEventListener('visibilitychange', () => { audio.suspend(document.hidden); music.suspend(document.hidden); input.clear(); });
 
 /** Gölgelendiricileri sürücüye topluca verip bitmelerini bekler: ilk çizimde tek tek derlenmelerinden hızlıdır, sayfayı da dondurmaz. */
 async function compileAll(target) { renderer.setRenderTarget(target); const ready = renderer.compileAsync(scene, camera); renderer.setRenderTarget(null); await ready; }
@@ -295,7 +296,7 @@ function frame(now) {
     if (playing) { if (foot.update(dt * game.flow)) seated(); if (race.active) race.update(dt * game.flow, weather.wet); else roam(dt); }
     if (game.podium > 0 && (game.podium -= dt) <= 0) { rig.orbit = 0; rig.set(rig.mode, 'garage'); raceHud.results(true); }
   }
-  carView.sync(car, acc / STEP, dt, clock); const walking = playing && foot.on; if (walking) foot.view(dt, clock); else { if (playing) rig.frame = 'result'; rig.update(dt, clock, raceHud.open ? 'garage' : game.view); } rainFx.hint = walking ? hintAt(foot.me) : null; camera.updateMatrixWorld(); weather.update(car, camera, dt, !paused && !mapped, !carView.inside.visible); if (race.active) { rivalView.update(race.rivals, dt, Math.max(weather.sky.dark, weather.sky.gold * .5), weather.wet); raceKit.guide(race.me.i, car.speed, race.profile(), race.state !== 'done', weather.sky.dark); audio.rival = nearestRival(); } audio.update(car, !playing || atlas.open, walking ? foot.ear : null); beacon.update(clock, camera);
+  carView.sync(car, acc / STEP, dt, clock); const walking = playing && foot.on; if (walking) foot.view(dt, clock); else { if (playing) rig.frame = 'result'; rig.update(dt, clock, raceHud.open ? 'garage' : game.view); } rainFx.hint = walking ? hintAt(foot.me) : null; camera.updateMatrixWorld(); weather.update(car, camera, dt, !paused && !mapped, !carView.inside.visible); if (race.active) { rivalView.update(race.rivals, dt, Math.max(weather.sky.dark, weather.sky.gold * .5), weather.wet); raceKit.guide(race.me.i, car.speed, race.profile(), race.state !== 'done', weather.sky.dark); audio.rival = nearestRival(); } audio.update(car, !playing || atlas.open, walking ? foot.ear : null); music.update(game.view === 'menu' && settings.music && !settings.muted && !splash.leaving); beacon.update(clock, camera);
 
   const p = walking ? foot.me : carView.root.position, ahead = playing ? 38 : 0, look = walking ? foot.me.yaw : rig.heading; placeSun(focus.set(p.x - sin(look) * ahead, p.y, p.z - cos(look) * ahead)); sky.position.copy(camera.position);
   if (playing) {
@@ -308,5 +309,5 @@ function frame(now) {
   pace.tick(performance.now() - began); const fps = post.measure(raw, f => playing && !game.hold && clock > 4 ? pace.judge(f) : ''); if (fps) { game.fps = fps; hud.setFps(fps); }
 }
 await progress('YAPAY ZEKA HAZIRLANIYOR...', .8, .97, 5000); camera.fov = 45; carView.sync(car, 1, 0, 0); await Promise.all([warmUp(), planRoutes()]); menu.prime(false); atlas.prepare(); rig.set(0, 'menu'); fitCar(CARS[settings.car]); apply(); panel.place(false); menu.ready(); splash.finish(); loadSounds(); syncPlay(); highlightGate();
-window.__game = { pace, post, env, view, reflections, setQuality, LEVELS, car, game, lap, track, checkpoints, camera, renderer, scene, carView, settings, store, rig, Car, CARS, setCar, MODES, autopilot, GameAudio, LapTimer, audio, weather, net, roads, crossings, viewpoints, river, stats, atlas, showMap, race, raceKit, rivalView, startRace, endRace, menu, launch, depart, splash, toMenu, foot, swap, getGroundHeight };   // konsoldan inceleme ve test için
+window.__game = { pace, post, env, view, reflections, setQuality, LEVELS, car, game, lap, track, checkpoints, camera, renderer, scene, carView, settings, store, rig, Car, CARS, setCar, MODES, autopilot, GameAudio, LapTimer, audio, weather, net, roads, crossings, viewpoints, river, stats, atlas, showMap, race, raceKit, rivalView, startRace, endRace, menu, launch, depart, splash, music, toMenu, foot, swap, getGroundHeight };   // konsoldan inceleme ve test için
 requestAnimationFrame(frame);

@@ -151,6 +151,7 @@
 <div id="splash" class="on opening">
   <img id="splashShot" alt="" decoding="async">
   <h1>Altın Saat<small>Sahil Geçidi</small></h1>
+  <span class="ask">Müzik için tıkla</span>
   <div class="scene"><b id="splashName"></b><span id="splashText"></span></div>
   <div class="foot">
     <p id="intro"></p><button id="retry" class="btn main" type="button" hidden>Yeniden dene</button>
@@ -164,6 +165,7 @@
   <div class="head"><h1 id="prefsT">Ayarlar / Kontroller</h1><button id="prefsClose" class="btn" type="button">Kapat</button></div>
   <h2>Grafik kalitesi <span id="gfxName"></span></h2><div id="gfx" role="radiogroup" aria-label="Grafik kalitesi"></div><p id="gfxNote" class="warn" hidden>Tarayıcı ekran kartını kullanmıyor. Chrome Ayarları, Sistem bölümünden grafik hızlandırmayı aç.</p>
   <label class="check">Ses <input id="sound" type="checkbox" checked></label>
+  <label class="check" style="margin-top:0">Menü müziği <input id="music" type="checkbox" checked></label><p>“Gated Industrial Clicks”, Suno ile yapıldı. Ticari kullanılamaz.</p>
   <div id="keys">
     <section><h2>Sürüş</h2><dl><div><dt>WASD / Oklar</dt><dd>Sür</dd></div><div><dt>Space</dt><dd>El freni</dd></div><div><dt>1 2 3</dt><dd>Sürüş modu</dd></div><div><dt>R</dt><dd>Yola dön</dd></div><div><dt>K</dt><dd>Motoru çalıştır, durdur</dd></div><div><dt>L</dt><dd>Farlar</dd></div><div><dt>B</dt><dd>Otomatik / vitesli</dd></div><div><dt>E / Q</dt><dd>Vites büyüt / küçült</dd></div><div><dt>C</dt><dd>Kamera</dd></div><div><dt>Sağ tık + sürükle</dt><dd>Çevrene bak</dd></div></dl></section>
     <section><h2>Genel</h2><dl><div><dt>G / Esc</dt><dd>Garaj, duraklat</dd></div><div><dt>M</dt><dd>Harita</dd></div><div><dt>N</dt><dd>Radar / tüm yollar</dd></div><div><dt>V</dt><dd>Ses</dd></div><div><dt>H</dt><dd>Hava *</dd></div><div><dt>T</dt><dd>Saat *</dd></div><div><dt>P</dt><dd>Boya rengi *</dd></div></dl></section>
@@ -174,6 +176,7 @@
 <div id="drop" aria-hidden="true"><b>GLB dosyasını bırak</b></div>
 
 <script type="module" src="js/splash.js"></script>
+<script type="module" src="js/music.js"></script>
 <script type="module">
 // Modüller burada yüklenir. Güncellemeden sonra önbellekte eski modül kaldıysa hepsi tazelenip sayfa bir kez yenilenir; olmazsa gerçek neden yazılır.
 const FLAG = 'altinSaat.tazele', flag = v => { try { if (v === undefined) return sessionStorage.getItem(FLAG); if (v) sessionStorage.setItem(FLAG, v); else sessionStorage.removeItem(FLAG); } catch { return 'yok'; } };
@@ -189,7 +192,7 @@ async function missing() {
 import('./js/main.js').then(() => flag(null), async err => {
   console.error(err); const why = String(err?.message || err), gl = /webgl/i.test(why), file = location.protocol === 'file:';
   if (!gl && !file && !flag()) { flag('1'); if (flag() === '1') try { return await refresh(); } catch { /* tazelenemedi: nedeni göster */ } }
-  flag(null); const b = document.getElementById('retry'); b.hidden = false; b.onclick = () => refresh().catch(() => location.reload()); const sp = document.getElementById('splash'); sp.hidden = false; sp.className = 'on opening bad'; document.getElementById('loadText').textContent = '';
+  flag(null); const b = document.getElementById('retry'); b.hidden = false; b.onclick = () => refresh().catch(() => location.reload()); const sp = document.getElementById('splash'); sp.hidden = false; sp.className = 'on opening bad'; import('./js/music.js').then(m => m.music.set(false), () => {}); document.getElementById('loadText').textContent = '';
   document.getElementById('intro').textContent = file ? 'Modüller dosyaya çift tıklayarak açılamaz. Klasördeki baslat.bat dosyasını çalıştır; oyun tarayıcıda kendiliğinden açılır.'
     : gl ? 'Tarayıcı WebGL 2 açamadı. Diğer 3B sekmeleri kapat, tarayıcıyı tamamen kapatıp yeniden aç. Sürerse ayarlardan donanım hızlandırmayı aç.'
     : `Oyun açılamadı: ${why.slice(0, 220)}`;
