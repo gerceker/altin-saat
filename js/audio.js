@@ -1,6 +1,7 @@
-/* Sentetik ses (Web Audio API): motor, rüzgâr/yol, lastik kayması, çakıl ve çarpma. Ses dosyası kullanılmaz.
+/* Ses (Web Audio API). Motor gerçek kayıtlardan gelir (sounds.js); rüzgâr/yol, lastik kayması, çakıl ve çarpma hesaplanır. Aşağıdaki sentetik motor, kayıt inene kadar ve inmezse duyulur.
    Motorun temel frekansı krank çevrimidir (RPM / 120); V8 karakteri bu çevrimin 8. harmoniği ve katlarından gelir. */
-import { abs, min, max, clamp, smooth, rng } from './utils.js';
+import { abs, min, max, clamp, damp, smooth, rng } from './utils.js';
+import { Sampler, fetchSound, soundOf } from './sounds.js';
 
 /** Harmonik genlik işlevinden dalga biçimi; fazlar dağıtılır ki dalga tek bir sivri tepeye yığılmasın. */
 function wave(ctx, n, amp, seed) {
@@ -39,8 +40,8 @@ export class GameAudio {
     /* Motor: yükte (parlak) ve gaz kesikken (boğuk) iki dalga → doyum → devirle açılan alçak geçiren → gövde rezonansı */
     /* Araba sesi ortak hattan geçer: yaya uzaklaştıkça kısılır, tizleri kaybolur ve yönüne kayar */
     this.pan = c.createStereoPanner ? c.createStereoPanner() : c.createGain(); this.pan.connect(this.master); this.carLP = filter('lowpass', 20000, .3, this.pan); this.carBus = gain(1, this.carLP);
-    this.engine = gain(0, this.carBus);
-    const body = this.body = filter('peaking', 120, 1.1, this.engine); body.gain.value = 7;
+    this.engine = gain(0, this.carBus); this.synth = gain(1, this.engine); this.sampLP = filter('lowpass', 8000, .5, this.engine); this.sampler = this.rSampler = null; this.boost = 0;
+    const body = this.body = filter('peaking', 120, 1.1, this.synth); body.gain.value = 7;
     this.engineLP = filter('lowpass', 500, .9, body);
     const shaper = c.createWaveShaper(); shaper.curve = Float32Array.from({ length: 513 }, (_, i) => Math.tanh((i / 256 - 1) * 2.4)); shaper.oversample = '2x'; shaper.connect(this.engineLP);
     this.onLoad = gain(0, shaper); this.offLoad = gain(.6, shaper);
@@ -53,13 +54,17 @@ export class GameAudio {
     this.volt = gain(0, this.carBus); this.volts = [1, 2.02].map((m, i) => { const o = c.createOscillator(), g = gain(i ? .3 : 1, this.volt); o.frequency.value = 200; o.connect(g); o.start(); return { o, m }; });
 
     /* En yakın rakip: aynı motor dalgası, uzaklıkla kısılan ve yana kayan ayrı bir ses */
-    this.rPan = c.createStereoPanner ? c.createStereoPanner() : c.createGain(); this.rPan.connect(this.master); this.rGain = gain(0, this.rPan); this.rLP = filter('lowpass', 900, .7, this.rGain); this.rOsc = osc(bright, this.rLP, 5);
+    this.rPan = c.createStereoPanner ? c.createStereoPanner() : c.createGain(); this.rPan.connect(this.master); this.rGain = gain(0, this.rPan); this.rLP = filter('lowpass', 900, .7, this.rGain); this.rSynth = gain(1, this.rLP); this.rOsc = osc(bright, this.rSynth, 5);
+
+    /* Turbo: basınçla yükselen ince ıslık */
+    this.turbo = gain(0, this.carBus); this.turboBP = filter('bandpass', 5000, 9, this.turbo);
 
     /* Gürültü kaynağı paylaşılır; her katman kendi süzgecinden geçer */
     const buf = this.noise = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = buf.getChannelData(0), r = rng(77); for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1;
     const noise = c.createBufferSource(); noise.buffer = buf; noise.loop = true; noise.start();
     const layer = (type, f, q, to = this.master) => { const g = gain(0, to), b = filter(type, f, q, g); noise.connect(b); return { g, b }; };
     this.intake = layer('bandpass', 300, 1.6, this.carBus);       // emiş hırıltısı: ateşleme frekansını izler
+    noise.connect(this.turboBP); this.turboOsc = c.createOscillator(); { const g = gain(.05, this.turbo); this.turboOsc.connect(g); this.turboOsc.start(); }
     this.wind = layer('lowpass', 500, .3);           // hızla büyür
     this.road = layer('bandpass', 260, .7);          // lastik-yol uğultusu: frekansı hızı izler
     this.scrub = layer('bandpass', 1500, 1.2);       // kaymanın sürtünme hışırtısı
@@ -97,8 +102,8 @@ export class GameAudio {
     set(this.onLoad.gain, .15 + load * .85); set(this.offLoad.gain, .75 - min(load, 1) * .55 + over * .30);                      // over: gaz kesik, motor freni yapıyor
     set(this.body.gain, 7 - rot * 3 + strain * 5, .08); set(this.body.frequency, 120 + rot * 95 - strain * 26, .08);                                                // yokuşta zorlanan motor kalınlaşır
     set(this.engineLP.frequency, 320 + rev * 1700 + load * (700 + rev * 2600) + rot * (260 + rev * 1500));
-    set(this.engine.gain, (.13 + load * .15) * (.75 + rev * .45));
-    set(this.intake.b.frequency, rot ? 900 + rev * 3300 : clamp(f * 12, 120, 2400), rot ? .16 : .03); set(this.intake.g.gain, load * rev * (rot ? .11 : .16), rot ? .12 : .03);                    // rotary'de turbo ıslığı: devri gecikmeyle izler
+    set(this.engine.gain, (.13 + load * .15) * (.75 + rev * .45)); const real = this.sample(s, load, rev, over, set, t);
+    set(this.intake.b.frequency, rot ? 900 + rev * 3300 : clamp(f * 12, 120, 2400), rot ? .16 : .03); set(this.intake.g.gain, load * rev * (real ? .035 : rot ? .11 : .16), rot ? .12 : .03);                    // rotary'de turbo ıslığı: devri gecikmeyle izler
 
     { const v = abs(s.vf), on = s.spec?.id === 'sf90' ? 1 : 0; for (const { o, m } of this.volts) set(o.frequency, (170 + v * 33) * m, .04); set(this.volt.gain, on * smooth(.5, 9, v) * (.010 + load * .026) * (1 - .55 * smooth(30, 75, v)), .05); }
     const v = abs(s.vf); set(this.wind.g.gain, smooth(14, 80, v) * .55 + (ear ? .022 + .012 * Math.sin(t * .7) * Math.sin(t * .23) : 0)); set(this.wind.b.frequency, 300 + v * 11);
@@ -110,8 +115,21 @@ export class GameAudio {
     set(this.squeal.gain, sq * .42); set(this.scrub.g.gain, sq * .34); set(this.scrub.b.frequency, 1100 + min(slide, 25) * 40);
     set(this.gravel.g.gain, loose / 4 * smooth(2, 22, s.speed) * .5); set(this.thud.g.gain, min(1.2, s.rough * .5 + s.hit * .2 + (s.thump || 0) * .7), .015);
     set(this.echo.gain, s.bridge ? .55 : 0, .12); set(this.stream.g.gain, this.near * .10 + min(1, (s.water || 0) * 8) * smooth(1, 14, v) * .5, .1);
-    { const r = this.rival, k = r ? smooth(75, 4, r.d) : 0; set(this.rGain.gain, r ? k * k * (.10 + r.thr * .12) : 0, .07); if (r) { set(this.rOsc.frequency, r.rpm / 120 * (1 + clamp(r.closing, -60, 60) / 340), .04); set(this.rLP.frequency, 350 + 3200 * k * (.4 + r.thr * .6), .06); if (this.rPan.pan) set(this.rPan.pan, r.pan, .06); } }
+    { const r = this.rival, k = r ? smooth(75, 4, r.d) : 0; set(this.rGain.gain, r ? k * k * (.10 + r.thr * .12) : 0, .07); if (r) { this.sampleRival(r, set); set(this.rOsc.frequency, r.rpm / 120 * (1 + clamp(r.closing, -60, 60) / 340), .04); set(this.rLP.frequency, 350 + 3200 * k * (.4 + r.thr * .6), .06); if (this.rPan.pan) set(this.rPan.pan, r.pan, .06); } }
     set(this.shower.g.gain, this.rain * .045, .3); set(this.hiss.g.gain, this.wet * smooth(4, 45, v) * .16);
+  }
+
+  /** Kendi arabamızın kayıtlı motor sesi. Dönüş: kayıt çalıyor mu. */
+  sample(s, load, rev, over, set, t) {
+    const id = s.spec?.id || 'f40', was = this.sampler; if (was?.id !== id) { if (soundOf(id)) { was?.stop(); this.sampler = new Sampler(this.ctx, id, this.sampLP); this.boost = 0; } else { if (was) { was.stop(); this.sampler = null; } fetchSound(id, this.ctx); } }
+    const S = this.sampler, dt = clamp(t - (this.last ?? t), 0, .1); this.last = t; set(this.synth.gain, S ? 0 : 1, .05); if (!S) { set(this.turbo.gain, 0); return false; }
+    const k = clamp(load, 0, 1), T = S.tone; S.set(s.rpm); set(S.out.gain, T.gain * (3.3 + k * .35 + over * .5), .04); set(this.sampLP.frequency, T.shut * (.7 + rev * .7) + (T.open - T.shut) * k * (.45 + rev * .55), .045);
+    const want = k * smooth(.22, .62, rev); if (T.turbo && this.boost > .5 && k < .2 && s.shiftT <= 0 && !this.muted) { this.burst('bandpass', 2600, 1.1, .085 * T.turbo * this.boost, .30, 0, .02); this.burst('bandpass', 4300, 2, .04 * T.turbo * this.boost, .20, .03, .02); this.boost = .1; }       // gaz kesilince basınç boşalır
+    this.boost = damp(this.boost, want, want > this.boost ? 2.6 : 5, dt); const b = this.boost; set(this.turbo.gain, T.turbo * b * b * .16, .05); set(this.turboBP.frequency, 2600 + b * 4200 + rev * 1500, .06); set(this.turboOsc.frequency, 2600 + b * 4200 + rev * 1500, .06); return true;
+  }
+  sampleRival(r, set) {
+    const id = r.id; if (this.rSampler?.id !== id) { if (soundOf(id)) { this.rSampler?.stop(); this.rSampler = new Sampler(this.ctx, id, this.rLP); set(this.rSampler.out.gain, this.rSampler.tone.gain * 1.3, .05); } else { this.rSampler?.stop(); this.rSampler = null; fetchSound(id, this.ctx); } }
+    set(this.rSynth.gain, this.rSampler ? 0 : 1, .05); this.rSampler?.set(r.rpm, 1 + clamp(r.closing, -60, 60) / 340, .04);
   }
 
   /** Tek vuruşluk ses: süzgeçten geçen gürültü patlaması. at: gecikme (sn). */

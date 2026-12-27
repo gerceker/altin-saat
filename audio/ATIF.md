@@ -1,0 +1,17 @@
+# Motor sesi atıfları
+
+Kayıtlar [Freesound](https://freesound.org) sitesindendir.
+
+| Kayıt | Kaydeden | Lisans | Kullanıldığı dosya |
+|---|---|---|---|
+| [Charger 1969 driving](https://freesound.org/s/652466/) | chandie | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `charger.wav` |
+| [Henkilöauto, ajoa, Dodge Charger](https://freesound.org/s/325102/) | YleArkisto | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | `charger.wav` |
+| [Ferrari 360 Spider - engine sound](https://freesound.org/s/241083/) | PritzProductions | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `modena.wav`, `f40.wav`, `sf90.wav` |
+| [ferrari355underhood4.mp3](https://freesound.org/s/43484/) | enginemusic | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | `f40.wav`, `sf90.wav` |
+| [Corvette C5 INOX 2001.flac](https://freesound.org/s/360451/) | Galarne | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | `corvette.wav` |
+| [aston pull away.wav](https://freesound.org/s/73748/) | tall.alex | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | `db11.wav` |
+| [Lamborghini Sounds](https://freesound.org/s/564375/) | JaimeLopes | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | `viper.wav` |
+
+Kayıtlar değiştirildi: kısa bölümler seçildi, devirleri sabitlendi, tek kanala indirildi, kesintisiz döngüye çevrildi, tonları dengelendi. Kayıtta bulunmayan yüksek devirler, en yakın bölümün perdesi yükseltilerek elde edildi.
+
+`rx7.wav` ve `rx8.wav` kayıt değildir, hesaplanarak üretildi.

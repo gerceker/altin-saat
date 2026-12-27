@@ -8,6 +8,7 @@ import { ROUTES } from './routes.js';
 import { AI_DIFFICULTY_PROFILES, difficulty } from './difficulty.js';
 import { roads } from './network.js';
 import { SPOTS } from './spots.js';
+import { SOUND_CREDIT } from './sounds.js';
 import { LEVELS, software, gpuName } from './quality.js';
 import { pathOf, routeShape, kmText } from './map.js';
 
@@ -94,7 +95,7 @@ export function createMenu(on) {
     quality(choice, level) { pick('gfx', choice); $('gfxName').textContent = choice === 'auto' ? `Şu an ${LEVELS[level].name.toLowerCase()}` : ''; $('gfxName').title = gpuName; document.body.classList.toggle('plain', level === 'low'); },
     /** Araç bölümünü ve sesi ayarlarla eşitler (kısayol tuşlarıyla da değişebilirler). */
     sync(s, record, ideal) {
-      const c = CARS[s.car], t = c.stats, look = readLook(s[paintKey(s.car)], s.car); pick('car', s.car); if (s.car !== inView) { inView = s.car; document.querySelector(`input[name=car][value=${s.car}]`).parentElement.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } $('carName').textContent = c.name; $('carNote').textContent = c.note; $('credit').hidden = !c.credit; if (c.credit) { $('credit').textContent = c.credit.text; $('credit').href = c.credit.url; }
+      const c = CARS[s.car], t = c.stats, look = readLook(s[paintKey(s.car)], s.car); pick('car', s.car); if (s.car !== inView) { inView = s.car; document.querySelector(`input[name=car][value=${s.car}]`).parentElement.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } $('carName').textContent = c.name; $('carNote').textContent = c.note; $('credit').hidden = !c.credit; if (c.credit) { $('credit').textContent = c.credit.text; $('credit').href = c.credit.url; } const w = SOUND_CREDIT[s.car]; $('voiceCredit').hidden = !w; if (w) { $('voiceCredit').textContent = w.text; $('voiceCredit').href = w.url; }
       $('fPower').textContent = `${t.hp} bg`; $('fMass').textContent = `${c.phys.m.toLocaleString('tr')} kg`; $('fDrive').textContent = t.drive; $('fGears').textContent = `${c.phys.gears.length} ileri`; [...$('bars').children].forEach((e, k) => { const [, f, text] = BARS[k]; e.querySelector('u').style.width = `${Math.round(Math.max(.05, Math.min(1, f(t))) * 100)}%`; e.querySelector('b').textContent = text(t); });
       for (const c of COLORS) if (c.only) document.querySelector(`input[name=paint][value="${c.id}"]`).parentElement.hidden = c.only !== s.car; pick('mode', s.mode); pick('paint', look.color.id); pick('finish', look.finish.id); pick('pattern', look.pattern.id); pick('accent', look.accent.id); $('tabPaint').style.cssText = `--a:${look.color.sw};--b:${look.accent.sw}`; $('accentBox').classList.toggle('none', !!look.pattern.solo); $('accents').inert = !!look.pattern.solo; $('patternName').textContent = look.pattern.name; $('accentName').textContent = look.accent.name; $('modeNote').textContent = c.modes[s.mode].note; $('paintName').textContent = look.color.name; $('tabPaint').setAttribute('aria-label', lookName(look));
       $('ride').value = s.ride; $('rideVal').textContent = s.ride === 0 ? 'Standart' : `${s.ride > 0 ? '+' : '−'}${Math.abs(s.ride)} mm`; $('sound').checked = !s.muted;
