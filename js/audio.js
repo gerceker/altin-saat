@@ -25,7 +25,7 @@ const ls = k => k % 8 === 0 ? 1 : k % 4 === 0 ? .58 : k % 2 === 0 ? .22 : .11;
 const v12 = k => k % 12 === 0 ? 1 : k % 6 === 0 ? .55 : k % 3 === 0 ? .20 : .05;
 
 export class GameAudio {
-  constructor(muted = false) { this.muted = muted; this.ctx = null; this.rain = this.wet = this.near = 0; this.rival = null; this.woods = 0; this.day = 1; this.place = {}; this.ambienceNoiseLevel = 0; this.gust = 0; this.blow = null; }
+  constructor(muted = false) { this.muted = muted; this.ctx = null; this.rain = this.wet = this.near = 0; this.rival = null; this.woods = 0; this.day = 1; this.place = {}; this.ambienceNoiseLevel = 0; this.gust = 0; this.blow = null; this.held = false; this.openAt = -9; }
 
   /** Tarayıcı kuralı gereği ilk kullanıcı etkileşiminde çağrılır. (ctx dışarıdan verilebilir: çevrimdışı test.) */
   start(ctx = null) {
@@ -36,7 +36,7 @@ export class GameAudio {
     const filter = (type, f, q, to) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(to); return b; };
 
     const limiter = c.createDynamicsCompressor(); limiter.threshold.value = -14; limiter.ratio.value = 6; limiter.connect(c.destination);
-    this.master = gain(this.muted ? 0 : .8, limiter);
+    this.master = gain(this.muted || this.held ? 0 : .8, limiter);
 
     /* Motor: yükte (parlak) ve gaz kesikken (boğuk) iki dalga → doyum → devirle açılan alçak geçiren → gövde rezonansı */
     /* Araba sesi ortak hattan geçer: yaya uzaklaştıkça kısılır, tizleri kaybolur ve yönüne kayar */
@@ -112,7 +112,7 @@ export class GameAudio {
   update(s, paused = false, ear = null) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime, set = (p, v, tc = .03) => p.setTargetAtTime(v, t, tc);
-    set(this.master.gain, this.muted || paused ? 0 : .8, .04);
+    if (this.held) this.openAt = t; set(this.master.gain, this.muted || paused || this.held ? 0 : .8 * smooth(0, 1.3, t - this.openAt), .04);                 // yükleme ekranından sonra sesler patlamadan açılır
 
     const d = ear?.d ?? 0; set(this.carBus.gain, 1 / (1 + (d / 5) ** 1.35) * smooth(170, 90, d), .06); set(this.carLP.frequency, max(700, 20000 * Math.exp(-d / 14)), .06); if (this.pan.pan) set(this.pan.pan, ear?.pan ?? 0, .06);
 

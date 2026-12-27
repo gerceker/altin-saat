@@ -93,7 +93,6 @@
     <div class="tools"><button id="resume" class="btn" type="button" hidden>Sürüşe dön</button><button id="prefsOpen" class="btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/><circle cx="12" cy="12" r="6.8"/></svg><span>Ayarlar / Kontroller</span></button></div>
   </header>
 
-  <div id="load"><h1>Altın Saat: Sahil Geçidi</h1><p id="intro">Sahilden dağ geçidine, otoyoldan şehre ve limana uzanan açık bir harita.</p><p id="loadText" role="status">Yükleniyor…</p><button id="retry" class="btn main" type="button" hidden>Yeniden dene</button></div>
 
   <div id="stage">
     <section class="step on" data-step="car" aria-label="Araç seçimi">
@@ -149,6 +148,18 @@
 </div>
 <div id="veil" aria-hidden="true"></div>
 
+<div id="splash" class="on opening">
+  <img id="splashShot" alt="" decoding="async">
+  <h1>Altın Saat<small>Sahil Geçidi</small></h1>
+  <div class="scene"><b id="splashName"></b><span id="splashText"></span></div>
+  <div class="foot">
+    <p id="intro"></p><button id="retry" class="btn main" type="button" hidden>Yeniden dene</button>
+    <div class="row"><span id="loadText" role="status">OYUN DOSYALARI İNİYOR...</span><span id="splashPct" aria-hidden="true">%0</span></div>
+    <div class="track"><i id="splashBar"></i></div>
+    <p id="splashTip"></p>
+  </div>
+</div>
+
 <dialog id="prefs" aria-labelledby="prefsT">
   <div class="head"><h1 id="prefsT">Ayarlar / Kontroller</h1><button id="prefsClose" class="btn" type="button">Kapat</button></div>
   <h2>Grafik kalitesi <span id="gfxName"></span></h2><div id="gfx" role="radiogroup" aria-label="Grafik kalitesi"></div><p id="gfxNote" class="warn" hidden>Tarayıcı ekran kartını kullanmıyor. Chrome Ayarları, Sistem bölümünden grafik hızlandırmayı aç.</p>
@@ -162,6 +173,7 @@
 
 <div id="drop" aria-hidden="true"><b>GLB dosyasını bırak</b></div>
 
+<script type="module" src="js/splash.js"></script>
 <script type="module">
 // Modüller burada yüklenir. Güncellemeden sonra önbellekte eski modül kaldıysa hepsi tazelenip sayfa bir kez yenilenir; olmazsa gerçek neden yazılır.
 const FLAG = 'altinSaat.tazele', flag = v => { try { if (v === undefined) return sessionStorage.getItem(FLAG); if (v) sessionStorage.setItem(FLAG, v); else sessionStorage.removeItem(FLAG); } catch { return 'yok'; } };
@@ -177,7 +189,7 @@ async function missing() {
 import('./js/main.js').then(() => flag(null), async err => {
   console.error(err); const why = String(err?.message || err), gl = /webgl/i.test(why), file = location.protocol === 'file:';
   if (!gl && !file && !flag()) { flag('1'); if (flag() === '1') try { return await refresh(); } catch { /* tazelenemedi: nedeni göster */ } }
-  flag(null); const b = document.getElementById('retry'); b.hidden = false; b.onclick = () => refresh().catch(() => location.reload()); document.getElementById('menu').classList.add('load'); document.getElementById('loadText').textContent = '';
+  flag(null); const b = document.getElementById('retry'); b.hidden = false; b.onclick = () => refresh().catch(() => location.reload()); const sp = document.getElementById('splash'); sp.hidden = false; sp.className = 'on opening bad'; document.getElementById('loadText').textContent = '';
   document.getElementById('intro').textContent = file ? 'Modüller dosyaya çift tıklayarak açılamaz. Klasördeki baslat.bat dosyasını çalıştır; oyun tarayıcıda kendiliğinden açılır.'
     : gl ? 'Tarayıcı WebGL 2 açamadı. Diğer 3B sekmeleri kapat, tarayıcıyı tamamen kapatıp yeniden aç. Sürerse ayarlardan donanım hızlandırmayı aç.'
     : `Oyun açılamadı: ${why.slice(0, 220)}`;
