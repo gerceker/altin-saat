@@ -9,7 +9,7 @@ import { renderer, scene, camera, uTime } from './scene.js';
 import { createTextures } from './textures.js';
 import { createSurfaces } from './surfaces.js';
 import { createEnvironment } from './environment.js';
-import { buildTerrain, getGroundHeight } from './terrain.js';
+import { buildTerrain, getGroundHeight, gridAt, woods, coastZ } from './terrain.js';
 import { buildRoadside } from './roadside.js';
 import { buildBridges } from './bridges.js';
 import { buildRiver } from './water.js';
@@ -42,7 +42,7 @@ import { loadStore, saveStore } from './store.js';
 import { createPost } from './post.js';
 import { buildDetails } from './details.js';
 import { createPace, EASE } from './pace.js';
-import { fetchSound } from './sounds.js';
+import { fetchSound, CLIPS } from './sounds.js';
 import { createReflections, DETAIL_LAYER } from './reflections.js';
 import { buildStreetLights, REAL } from './streetlights.js';
 import { createRain } from './rain.js';
@@ -235,7 +235,7 @@ const input = createInput(code => {
   if (code === 'Enter') { if (!at?.closest('button, a')) menu.advance(); } else if (code === 'Escape') menu.back(); else if (code === 'KeyG') resume();
   else if (/^Digit[123]$/.test(code) && menu.step === 'car') COMMANDS[code]();
 }, () => game.view === 'drive');
-for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { audio.start(); for (const id in CARS) fetchSound(id, audio.ctx); }, { once: true, capture: true });          // ses motoru menüdeki ilk dokunuşta sessizce kurulur, sürüş başlarken değil
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { audio.start(); for (const id of [...Object.keys(CLIPS), ...Object.keys(CARS)]) fetchSound(id, audio.ctx); }, { once: true, capture: true });          // ses motoru menüdeki ilk dokunuşta sessizce kurulur, sürüş başlarken değil
 document.addEventListener('visibilitychange', () => { audio.suspend(document.hidden); input.clear(); });
 
 /** Gölgelendiricileri sürücüye topluca verip bitmelerini bekler: ilk çizimde tek tek derlenmelerinden hızlıdır, sayfayı da dondurmaz. */
@@ -259,7 +259,13 @@ function roam(dt) {
 }
 
 /** Motor sesleri oyun açıldıktan sonra, seçili arabadan başlayarak sırayla iner; oyuncu beklemez. */
-async function loadSounds() { for (const id of [settings.car, ...Object.keys(CARS).filter(c => c !== settings.car)]) await fetchSound(id, audio.ctx); }
+async function loadSounds() { for (const id of [settings.car, ...Object.keys(CLIPS), ...Object.keys(CARS).filter(c => c !== settings.car)]) await fetchSound(id, audio.ctx); }
+
+/** Dinleyicinin çevresindeki orman (0–1): yakındaki ağaçlar tam, 90 m ötedekiler az sayılır. */
+function woodsNear(x, z) { let s = 0; for (const [r, k] of [[0, 1], [30, 1], [60, .7], [90, .4]]) for (let i = 0; i < (r ? 6 : 1); i++) s = Math.max(s, k * gridAt(woods, x + cos(i * 1.047 + r) * r, z + sin(i * 1.047 + r) * r)); return smooth(.18, .7, s); }
+
+/** Kuşların yaşam alanı payları: orman, bozkır, kıyı (denize 180 m'den yakın) ve kasaba (bina arası yollar). */
+function habitat(x, z, forest) { const coast = smooth(180, 60, coastZ(x) - z), town = car.q.road.style === 'city' ? 1 : 0, open = 1 - forest; return { forest, coast, town: town * open, steppe: open * (1 - town) * (1 - coast * .6) }; }
 
 /* --- Ana döngü --- */
 const floorAt = (x, z) => getGroundHeight(x, z);
@@ -290,6 +296,7 @@ function frame(now) {
     game.wrong = !race.active && !walking && car.q.road === track && !mapped && car.vx * car.q.tx + car.vz * car.q.tz < -4 && car.gear > 0 ? game.wrong + dt : 0; if (game.wrong > 1) hud.message('Ters yön', '', 'warn', .4);
     hud.update(dt, walking ? foot.me : null); { const off = !walking && car.engine === 'off' ? 'Motoru Çalıştır [K]' : '', more = race.active ? '' : foot.prompt(); hud.prompt(atlas.open ? '' : [off, more].filter(Boolean).join(', ')); } if (race.active) { hud.radar.race.rivals = race.rivals.map(r => ({ x: r.x, z: r.z, color: race.color(r) })); raceHud.update(dt); }
   }
+  if (tick % 15 === 0) { const w = walking ? foot.me : car; audio.woods = woodsNear(w.x, w.z); audio.place = habitat(w.x, w.z, audio.woods); audio.day = 1 - smooth(.35, .8, weather.sky.dark); }
   if (tick++ % 6 === 0) cullDistant(camera.position);
   still = calmScene() ? still + 1 : 0; renderer.shadowMap.autoUpdate = still < 3 || tick % 2 === 0; reflections.update(); post.render(dt, reducedMotion || !playing || walking ? 0 : smooth(28, 85, car.speed) * .06);
   pace.tick(performance.now() - began); const fps = post.measure(raw, f => playing && clock > 4 ? pace.judge(f) : ''); if (fps) { game.fps = fps; hud.setFps(fps); }

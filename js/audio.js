@@ -1,7 +1,8 @@
-/* Ses (Web Audio API). Motor gerçek kayıtlardan gelir (sounds.js); rüzgâr/yol, lastik kayması, çakıl ve çarpma hesaplanır. Aşağıdaki sentetik motor, kayıt inene kadar ve inmezse duyulur.
+/* Ses (Web Audio API). Motor gerçek kayıtlardan gelir (sounds.js); lastik kayması, yuvarlanma, esinti ve kuşlar da kayıttır; sürüş rüzgârı, çakıl ve çarpma hesaplanır. Aşağıdaki sentetik motor, kayıt inene kadar ve inmezse duyulur.
    Motorun temel frekansı krank çevrimidir (RPM / 120); V8 karakteri bu çevrimin 8. harmoniği ve katlarından gelir. */
 import { abs, min, max, clamp, damp, smooth, rng } from './utils.js';
-import { Sampler, fetchSound, soundOf } from './sounds.js';
+import { Sampler, fetchSound, soundOf, playClip } from './sounds.js';
+import { Birds } from './birds.js';
 
 /** Harmonik genlik işlevinden dalga biçimi; fazlar dağıtılır ki dalga tek bir sivri tepeye yığılmasın. */
 function wave(ctx, n, amp, seed) {
@@ -24,7 +25,7 @@ const ls = k => k % 8 === 0 ? 1 : k % 4 === 0 ? .58 : k % 2 === 0 ? .22 : .11;
 const v12 = k => k % 12 === 0 ? 1 : k % 6 === 0 ? .55 : k % 3 === 0 ? .20 : .05;
 
 export class GameAudio {
-  constructor(muted = false) { this.muted = muted; this.ctx = null; this.rain = this.wet = this.near = 0; this.rival = null; }
+  constructor(muted = false) { this.muted = muted; this.ctx = null; this.rain = this.wet = this.near = 0; this.rival = null; this.woods = 0; this.day = 1; this.place = {}; this.ambienceNoiseLevel = 0; this.gust = 0; this.blow = null; }
 
   /** Tarayıcı kuralı gereği ilk kullanıcı etkileşiminde çağrılır. (ctx dışarıdan verilebilir: çevrimdışı test.) */
   start(ctx = null) {
@@ -83,6 +84,26 @@ export class GameAudio {
     const wobble = gain(26, c.createGain()), lfo = c.createOscillator(); lfo.frequency.value = 23; lfo.connect(wobble); lfo.start();
     this.squealOsc = [1, 1.347].map(m => { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 700 * m; wobble.connect(o.frequency); o.connect(sq); o.start(); return { o, m }; });
     this.squealBP = sq;
+
+    /* Kayıtlı katmanlar: dosyaları inince bağlanır (attach), o zamana kadar hesaplanan sesler duyulur */
+    this.clips = null; this.skidLP = filter('lowpass', 7000, .4, this.master); this.rollLP = filter('lowpass', 2500, .4, this.master); this.windLP = filter('lowpass', 4000, .3, this.master);
+    this.birds = new Birds(c, this.master);
+  }
+  /** Çevre kayıtları indiyse döngüleri başlatır. */
+  attach() {
+    if (this.clips || !['skid', 'skid2', 'roll', 'wind'].every(soundOf)) return this.clips; const c = this.ctx, P = (id, to, at) => playClip(c, id, to, at);
+    return this.clips = { skid: P('skid', this.skidLP), hard: P('skid2', this.skidLP), roll: P('roll', this.rollLP), wind: P('wind', this.windLP) };
+  }
+  /** Kuşları örten toplam gürültü (0–1): hız, gaz, devir, yağmur, yakındaki rakip ve esinti. Kaynaklar üst üste biner, biri bile 1 olunca kuş duyulmaz. */
+  masking(s, ear) {
+    const P = s.P || {}, idle = P.idle || 900, own = ear ? 1 / (1 + (ear.d / 5) ** 1.35) : 1, live = (s.engine || 'on') !== 'off' ? 1 : 0, r = this.rival;
+    const parts = [smooth(1.1, 4, abs(s.vf)) * own, live * smooth(.05, .30, s.thr) * own, live * (.20 + .80 * smooth(1.35, 2.3, s.rpm / idle)) * own, smooth(.12, .6, this.rain), r ? smooth(60, 14, r.d) : 0, this.gust * .22];
+    return 1 - parts.reduce((q, x) => q * (1 - min(1, x)), 1);
+  }
+  /** Esinti: arada bir yükselip sönen hava (0–1). Bir sonrakine 7–20 sn kalır. */
+  breeze(t) {
+    const b = this.blow ||= { at: t + 2.5, rise: 2.2, hold: 2.5, fall: 3.5, top: .8 }; const x = t - b.at; if (x < 0) return 0; if (x < b.rise) return b.top * smooth(0, b.rise, x); if (x < b.rise + b.hold) return b.top; const y = x - b.rise - b.hold; if (y < b.fall) return b.top * (1 - smooth(0, b.fall, y));
+    const r = Math.random; this.blow = { at: t + 7 + r() * 13, rise: 1.6 + r() * 2, hold: 1 + r() * 4, fall: 2.5 + r() * 2.5, top: .5 + r() * .5 }; return 0;
   }
 
   setMuted(m) { this.muted = m; }
@@ -107,15 +128,23 @@ export class GameAudio {
     set(this.intake.b.frequency, rot ? 900 + rev * 3300 : clamp(f * 12, 120, 2400), rot ? .16 : .03); set(this.intake.g.gain, load * rev * (real ? .035 : rot ? .11 : .16), rot ? .12 : .03);                    // rotary'de turbo ıslığı: devri gecikmeyle izler
 
     { const v = abs(s.vf), on = s.spec?.id === 'sf90' ? live : 0; for (const { o, m } of this.volts) set(o.frequency, (170 + v * 33) * m, .04); set(this.volt.gain, on * smooth(.5, 9, v) * (.010 + load * .026) * (1 - .55 * smooth(30, 75, v)), .05); }
-    const v = abs(s.vf); set(this.wind.g.gain, smooth(14, 80, v) * .55 + (ear ? .022 + .012 * Math.sin(t * .7) * Math.sin(t * .23) : 0)); set(this.wind.b.frequency, 300 + v * 11);
-    set(this.road.b.frequency, 140 + v * 9); set(this.road.g.gain, smooth(2, 45, v) * .22);
+    const C = this.attach(), v = abs(s.vf), flutter = 1 + .16 * Math.sin(t * .83) * Math.sin(t * .31 + 1) + .09 * Math.sin(t * 2.3); set(this.wind.g.gain, smooth(14, 80, v) * .55 * flutter + (C ? 0 : 1) * (ear ? .022 + .012 * Math.sin(t * .7) * Math.sin(t * .23) : 0)); set(this.wind.b.frequency, 300 + v * 11);
+    set(this.road.b.frequency, 140 + v * 9); set(this.road.g.gain, smooth(2, 45, v) * (C ? .07 : .22));
 
-    let slide = 0, loose = 0; for (const w of s.wheels) if (w.surf === 2) loose++; else slide = max(slide, w.slide);
+    let slide = 0, loose = 0, many = 0; for (const w of s.wheels) if (w.surf === 2) loose++; else { slide = max(slide, w.slide); many += smooth(1.5, 6, w.slide) / 4; }
     const sq = smooth(2, 8, slide), pitch = 560 + min(slide, 22) * 20;
     for (const { o, m } of this.squealOsc) set(o.frequency, pitch * m, .05); set(this.squealBP.frequency, pitch * 1.6, .05);
-    set(this.squeal.gain, sq * .42); set(this.scrub.g.gain, sq * .34); set(this.scrub.b.frequency, 1100 + min(slide, 25) * 40);
+    set(this.squeal.gain, C ? 0 : sq * .42); set(this.scrub.g.gain, sq * (C ? .10 : .34));
+    if (C) {
+      const dry = 1 - this.wet * .75, hard = smooth(7, 18, slide), loud = sq * (.55 + many * .45) * dry, rate = .90 + min(slide, 24) * .009 + smooth(5, 45, v) * .05;      // ıslak yolda lastik ötmez, hışırdar
+      set(C.skid.g.gain, loud * (1 - hard * .45) * .85, sq > this.sq ? .035 : .09); set(C.hard.g.gain, loud * hard * .75, .06); set(C.skid.s.playbackRate, rate, .08); set(C.hard.s.playbackRate, rate * .97, .08); set(this.skidLP.frequency, 3800 + min(slide, 20) * 220, .08); this.sq = sq;
+      const paved = 1 - loose / 4; set(C.roll.g.gain, smooth(.8, 38, v) ** .8 * (.30 + paved * .70) * .42, .08); set(C.roll.s.playbackRate, .72 + smooth(0, 60, v) * .55, .12); set(this.rollLP.frequency, (500 + v * 75) * (.55 + paved * .45), .1);
+      /* Çevre: duran ya da yavaş giden arabada ve yürürken duyulur; hızlandıkça yol ve rüzgâr sesi örter */
+      const calm = 1 - smooth(1.5, 12, v), dry2 = 1 - this.rain * .6; this.gust = this.breeze(t); set(C.wind.g.gain, (ear ? 1 : calm) * (.025 + this.gust * (.26 + this.woods * .12)) * dry2, .25); set(this.windLP.frequency, 900 + this.gust * 3200 + this.woods * 1200, .3);
+    } set(this.scrub.b.frequency, 1100 + min(slide, 25) * 40);
     set(this.gravel.g.gain, loose / 4 * smooth(2, 22, s.speed) * .5); set(this.thud.g.gain, min(1.2, s.rough * .5 + s.hit * .2 + (s.thump || 0) * .7), .015);
     set(this.echo.gain, s.bridge ? .55 : 0, .12); set(this.stream.g.gain, this.near * .10 + min(1, (s.water || 0) * 8) * smooth(1, 14, v) * .5, .1);
+    this.ambienceNoiseLevel = this.masking(s, ear); this.birds.update(paused || this.muted ? 1 : this.ambienceNoiseLevel, this.day * (1 - smooth(.15, .6, this.rain)), this.place, !!ear);
     { const r = this.rival, k = r ? smooth(75, 4, r.d) : 0; set(this.rGain.gain, r ? k * k * (.10 + r.thr * .12) : 0, .07); if (r) { this.sampleRival(r, set); set(this.rOsc.frequency, r.rpm / 120 * (1 + clamp(r.closing, -60, 60) / 340), .04); set(this.rLP.frequency, 350 + 3200 * k * (.4 + r.thr * .6), .06); if (this.rPan.pan) set(this.rPan.pan, r.pan, .06); } }
     set(this.shower.g.gain, this.rain * .045, .3); set(this.hiss.g.gain, this.wet * smooth(4, 45, v) * .16);
   }

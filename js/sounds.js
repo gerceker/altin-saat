@@ -31,13 +31,18 @@ export const SOUND_CREDIT = {
   db11: { text: 'Motor sesi: “Aston Martin DB9”, tall.alex (Freesound), CC BY 3.0; uyarlandı', url: 'https://freesound.org/s/73748/' },
 };
 
+/** Çevre ve teker döngüleri (audio/<ad>.wav): [başlangıç, bitiş] sn. skid: lastik ötüşü, skid2: sert kayma, roll: yuvarlanma, wind: ağaçlarda esinti. birds döngü değildir, ötüşlerin yerleri birds.js'te */
+export const CLIPS = { skid: [.06, 10.76], skid2: [.06, 1.36], roll: [.06, 8.86], wind: [.06, 21.56], birds: null };
+
 const bank = new Map();                                              // araba → { raw: Promise<ArrayBuffer>, buf: AudioBuffer }
 /** Dosyayı indirir; ses motoru varsa çözer. Bitmediyse ya da olmadıysa oyun kendi ürettiği sesle sürer. */
 export function fetchSound(id, ctx = null) {
-  if (!LOOPS[id]) return Promise.resolve(null); let e = bank.get(id); if (!e) bank.set(id, e = { raw: fetch(`audio/${id}.wav`, { cache: 'no-cache' }).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).catch(() => null), buf: null, job: null });
+  if (!LOOPS[id] && !(id in CLIPS)) return Promise.resolve(null); let e = bank.get(id); if (!e) bank.set(id, e = { raw: fetch(`audio/${id}.wav`, { cache: 'no-cache' }).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).catch(() => null), buf: null, job: null });
   if (e.buf) return Promise.resolve(e.buf); if (!ctx) return e.raw;
   return e.job ||= e.raw.then(a => a && ctx.decodeAudioData(a)).then(b => e.buf = b || null).catch(() => null); }
 export const soundOf = id => bank.get(id)?.buf || null;
+/** Sürekli çalan bir çevre döngüsü; at: döngünün neresinden başlayacağı (0–1). */
+export function playClip(ctx, id, to, at = Math.random()) { const [a, b] = CLIPS[id], s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = soundOf(id); s.loop = true; s.loopStart = a; s.loopEnd = b; g.gain.value = 0; s.connect(g); g.connect(to); s.start(0, a + at * (b - a)); return { s, g }; }
 
 /** Bir arabanın çalan döngüleri. */
 export class Sampler {
