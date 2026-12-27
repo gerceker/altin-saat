@@ -129,6 +129,11 @@ export function createMap(car, on) {
     setTarget(p) { target = p ? { x: p.x, z: p.z, y: p.y, road: p.road, s: p.s, name: p.name } : null; $('atlasUnmark').hidden = !target; },
     /** Resim ve eğriler ilk açılışta hazırlanır (yaklaşık 0,2 sn). */
     prepare() { if (base) return; base = paintLand(); thin = contours(10, 50); bold = contours(50); },
+    /** Yükleme ekranının arkasında haritayı birkaç kare gerçekten gösterir: tarayıcı 2B çizimin ekran kartı programlarını ilk çizimde derler ve bu, oyun içinde ~0,6 sn donma yapardı. */
+    async prime() {
+      this.prepare(); const old = { ...view }, was = shown, frame = () => Promise.race([new Promise(requestAnimationFrame), new Promise(f => setTimeout(f, 250))]); root.style.transition = 'none'; root.hidden = false; root.classList.add('on'); resize();
+      for (const [k, id] of [[fit(), null], [.8, ROUTES[0].id], [2, null]]) { view.k = k; shown = id; draw(performance.now()); await frame(); await frame(); }
+      Object.assign(view, old); shown = was; root.classList.remove('on'); root.hidden = true; root.style.transition = ''; },
     show() { this.prepare(); this.open = true; root.hidden = false; $('atlasMe').textContent = on.walker() ? 'Bana git' : 'Araca git'; resize(); goal.k = view.k = max(view.k, fit()); if (goal.k < fit() * 1.6) { home(); Object.assign(view, goal); } limit(); const r = on.race(); $('atlasRoutes').hidden = r.live; if (r.live || r.want) { this.route(r.route, true); Object.assign(view, goal); } last = performance.now(); raf = requestAnimationFrame(loop); requestAnimationFrame(() => root.classList.add('on')); },
     hide() { this.open = false; cancelAnimationFrame(raf); root.classList.remove('on'); root.hidden = true; drop(); fingers.clear(); },
     places: PLACES,
