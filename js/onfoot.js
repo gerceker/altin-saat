@@ -45,6 +45,7 @@ export function createOnFoot({ camera, car, rig, audio, input, canvas, say }) {
     prompt() { if (this.near) return 'Arabaya Bin [F]'; if (this.free) return me.rail && input.walk().f > 0 ? 'Bariyeri Aş [Space]' : ''; return !this.on && still > .7 ? 'Arabadan İn [F]' : ''; } };
 
   const turn = (dx, dy) => { if (!api.free || Math.abs(dx) > 400 || Math.abs(dy) > 400) return; const s = .0021 * camera.fov / FOV; me.yaw -= dx * s; me.pitch = clamp(me.pitch - dy * s, -1.45, 1.45); };                                           // 400: tarayıcının kilit anındaki sıçramaları
+  api.lookBy = turn;
   document.addEventListener('mousemove', m => { if (locked()) turn(m.movementX, m.movementY); });
   document.addEventListener('pointerlockchange', () => { if (!locked() && api.on && !idle) say('Fare serbest', 'Bakmak için ekrana tıkla', '', 2); idle = false; });
   /* Kilit yoksa (izin verilmeyen çerçeve, dokunmatik ekran) sürükleyerek bakılır */

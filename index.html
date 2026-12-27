@@ -79,11 +79,11 @@
 </div>
 
 <div id="atlas" role="dialog" aria-label="Harita" hidden>
-  <canvas id="atlasView" aria-label="Yolların, derenin ve yükseltilerin haritası"></canvas>
+  <i id="atlasCross" aria-hidden="true"></i><canvas id="atlasView" aria-label="Yolların, derenin ve yükseltilerin haritası"></canvas>
   <div id="atlasPick" hidden><b id="atlasPlace"></b><span id="atlasNote"></span><div><button id="atlasGo" type="button">Konuma ışınlan</button><button id="atlasMark" type="button">Hedef işaretle</button></div></div>
   <div id="atlasZoom" role="group" aria-label="Yakınlık"><button id="atlasIn" type="button" aria-label="Yakınlaş">+</button><button id="atlasOut" type="button" aria-label="Uzaklaş">−</button><button id="atlasMe" type="button">Araca git</button><button id="atlasAll" type="button">Tümü</button></div>
   <div id="atlasRoutes" role="group" aria-label="Parkur önizlemesi"></div>
-  <div id="atlasBar"><ul id="atlasKey"><li><i style="background:#fff6dd"></i>Ana tur</li><li><i style="background:#f0a03c"></i>Otoyol</li><li><i style="background:#ffd9a0"></i>Tali yol</li><li><i style="background:#d9a066"></i>Yayla yolu</li><li><i style="background:#f4f1e8"></i>Sokak</li><li><i style="background:#4f9cc4"></i>Dere</li><li><i class="box" style="background:#5c7c4e"></i>Orman</li><li><i class="box" style="background:#bcb284"></i>Bozkır</li></ul><p>Bir yere ya da ikona tıkla. Sürükle, tekerlekle yakınlaş.</p><button id="atlasUnmark" type="button" hidden>Hedefi kaldır</button><button id="atlasClose" type="button">Kapat (M)</button></div>
+  <div id="atlasBar"><ul id="atlasKey"><li><i style="background:#fff6dd"></i>Ana tur</li><li><i style="background:#f0a03c"></i>Otoyol</li><li><i style="background:#ffd9a0"></i>Tali yol</li><li><i style="background:#d9a066"></i>Yayla yolu</li><li><i style="background:#f4f1e8"></i>Sokak</li><li><i style="background:#4f9cc4"></i>Dere</li><li><i class="box" style="background:#5c7c4e"></i>Orman</li><li><i class="box" style="background:#bcb284"></i>Bozkır</li></ul><p class="forKeys">Bir yere ya da ikona tıkla. Sürükle, tekerlekle yakınlaş.</p><p class="forPad" id="atlasPad"></p><button id="atlasUnmark" type="button" hidden>Hedefi kaldır</button><button id="atlasClose" type="button">Kapat (M)</button></div>
 </div>
 
 <div id="menu" class="load" data-step="car" data-play="free">
@@ -166,12 +166,19 @@
   <h2>Grafik kalitesi <span id="gfxName"></span></h2><div id="gfx" role="radiogroup" aria-label="Grafik kalitesi"></div><p id="gfxNote" class="warn" hidden>Tarayıcı ekran kartını kullanmıyor. Chrome Ayarları, Sistem bölümünden grafik hızlandırmayı aç.</p>
   <label class="check">Ses <input id="sound" type="checkbox" checked></label>
   <label class="check" style="margin-top:0">Menü müziği <input id="music" type="checkbox" checked></label><p>“Gated Industrial Clicks”, “Restrained Pulse” ve “Cyberpunk Esintisi”, Suno ile yapıldı. Ticari kullanılamaz.</p>
+  <h2>Oyun kolu <span id="padName" role="status">Bağlı değil</span></h2><p id="padHint">Kolu tak ve bir tuşuna bas.</p>
+  <div id="padRow"><button id="padMap" class="btn" type="button" disabled>Tuşları ata</button><button id="padReset" class="btn" type="button" hidden>Varsayılana dön</button></div>
+  <label class="check">Titreşim <input id="rumble" type="checkbox" checked></label>
+  <label class="check" style="margin-top:0">Direksiyon hassasiyeti <input id="padSens" type="range" min="1" max="5" step="1" value="3"></label>
+  <dl id="padKeys"></dl>
+  <div class="check">Performans kaydı <button id="rec" class="btn" type="button">Kaydı başlat</button></div><p>F8 başlatır ve bitirir, F9 kastığın anı işaretler.</p>
   <div id="keys">
     <section><h2>Sürüş</h2><dl><div><dt>WASD / Oklar</dt><dd>Sür</dd></div><div><dt>Space</dt><dd>El freni</dd></div><div><dt>1 2 3</dt><dd>Sürüş modu</dd></div><div><dt>R</dt><dd>Yola dön</dd></div><div><dt>K</dt><dd>Motoru çalıştır, durdur</dd></div><div><dt>L</dt><dd>Farlar</dd></div><div><dt>B</dt><dd>Otomatik / vitesli</dd></div><div><dt>E / Q</dt><dd>Vites büyüt / küçült</dd></div><div><dt>C</dt><dd>Kamera</dd></div><div><dt>Sağ tık + sürükle</dt><dd>Çevrene bak</dd></div></dl></section>
     <section><h2>Genel</h2><dl><div><dt>G / Esc</dt><dd>Garaj, duraklat</dd></div><div><dt>M</dt><dd>Harita</dd></div><div><dt>N</dt><dd>Radar / tüm yollar</dd></div><div><dt>V</dt><dd>Ses</dd></div><div><dt>H</dt><dd>Hava *</dd></div><div><dt>T</dt><dd>Saat *</dd></div><div><dt>P</dt><dd>Boya rengi *</dd></div></dl></section>
     <section><h2>Yaya</h2><dl><div><dt>F</dt><dd>İn, bin *</dd></div><div><dt>WASD</dt><dd>Yürü</dd></div><div><dt>Shift</dt><dd>Koş</dd></div><div><dt>Space</dt><dd>Zıpla</dd></div><div><dt>Fare</dt><dd>Bak</dd></div></dl></section>
   </div><p>* Yarışta kapalıdır.</p>
 </dialog>
+<dialog id="padBind" aria-labelledby="padAsk"><p id="padStep"></p><h1 id="padAsk" role="status"></h1><p>Koldaki tuşa bas ya da çubuğu sonuna kadar it, sonra bırak.</p><div><button id="padSkip" class="btn" type="button">Atla</button><button id="padCancel" class="btn" type="button">Vazgeç</button></div></dialog>
 
 <div id="drop" aria-hidden="true"><b>GLB dosyasını bırak</b></div>
 

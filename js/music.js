@@ -33,6 +33,8 @@ export const music = {
   get track() { return now; },
   /** Her karede: açık mı, bir de parçanın başındaki ve sonundaki yumuşatma. Sıradaki parça oyun yüklendikten sonra indirilir. */
   update(want) { this.set(want); if (el && !next && !swapping) next = draw(); if (!el || el.paused) return; const t = el.currentTime, d = el.duration || 1e9; el.volume = ramp(t / (EDGE * .4)) * ramp((d - t) / EDGE); },
+  /** Kullanıcı kola bastı: engellenmişse yeniden dener. */
+  poke() { if (blocked) play(); },
   /** Sekme gizlenince durur. */
   suspend(hidden) { if (hidden) el?.pause(); else play(); },
 };

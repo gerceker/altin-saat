@@ -22,7 +22,7 @@ export class Walker {
 
   /** @param inp { f, r, run, jump }; @param car engel olarak araba. Basılan her adımda onStep(yüzey, güç) çağrılır. */
   step(dt, inp, car, onStep) {
-    const l = hypot(inp.f, inp.r) || 1, f = inp.f / l, r = inp.r / l, sn = sin(this.yaw), cs = cos(this.yaw), top = (inp.run && f > -.1 ? RUN : WALK) * (f < -.1 ? .75 : 1) * (this.surf === 'water' ? .6 : 1), k = 1 - Math.exp(-(this.air ? 1.2 : 10) * dt);
+    const l = Math.max(hypot(inp.f, inp.r), 1), f = inp.f / l, r = inp.r / l, sn = sin(this.yaw), cs = cos(this.yaw), top = (inp.run && f > -.1 ? RUN : WALK) * (f < -.1 ? .75 : 1) * (this.surf === 'water' ? .6 : 1), k = 1 - Math.exp(-(this.air ? 1.2 : 10) * dt);
     this.vx += ((-sn * f + cs * r) * top - this.vx) * k; this.vz += ((-cs * f - sn * r) * top - this.vz) * k; if (!inp.f && !inp.r && hypot(this.vx, this.vz) < .03) this.vx = this.vz = 0;
     if (inp.jump && !this.air) { this.vy = JUMP; this.air = true; onStep?.(this.surf, .7); }
 

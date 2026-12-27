@@ -44,6 +44,8 @@ import { buildDetails } from './details.js';
 import { createPace, EASE } from './pace.js';
 import { splash } from './splash.js';
 import { music } from './music.js';
+import { logger } from './logger.js';
+import { createGamepad } from './gamepad.js';
 import { fetchSound, CLIPS } from './sounds.js';
 import { createReflections, DETAIL_LAYER } from './reflections.js';
 import { buildStreetLights, REAL } from './streetlights.js';
@@ -233,6 +235,18 @@ const COMMANDS = {
 const ON_FOOT = { KeyL() { if (foot.near) headlights(); }, KeyK() { if (foot.near) ignition(); }, KeyR() { foot.recall(); rainFx.clear(); }, KeyN() { hud.radar.full = !hud.radar.full; }, KeyH: COMMANDS.KeyH, KeyT: COMMANDS.KeyT, KeyM: COMMANDS.KeyM, KeyG: garage, Escape: garage };
 COMMANDS.KeyF = ON_FOOT.KeyF = ON_FOOT.KeyE = swap;
 dragToLook(rig, $('view'), () => game.view === 'drive' && !foot.on && !atlas.open && !raceHud.open);
+const pad = createGamepad({ settings,
+  context: () => splash.busy ? 'splash' : menu.prefsOpen ? 'prefs' : atlas.open ? 'map' : raceHud.open ? 'result' : game.view === 'drive' ? foot.on ? 'foot' : 'drive' : 'menu',
+  press: code => input.press(code), skip: () => splash.skip(), advance: () => menu.advance(), mode: () => { const ids = Object.keys(MODES); setMode(ids[(ids.indexOf(settings.mode) + 1) % ids.length]); },
+  sway(x, y, held, dt = 0) { if (foot.on) { foot.lookBy(x * dt * 1300, y * dt * 900); return; } rig.held = held; rig.idle = 0; rig.toTurn = -x * (rig.mode ? 1.7 : 2.9); rig.toTilt = y * (y > 0 ? .8 : .16); },            // çubuk ne kadar itilirse o kadar döner
+  pan: (x, y, z) => atlas.pan(x, y, z), pickMap: () => atlas.pickCenter(),
+  first() { unlock(); music.poke(); }, lost() { if (game.view === 'drive' && !raceHud.open && !atlas.open) garage(); }, changed: () => syncPad() });
+/** Ayarlar penceresindeki kol bölümü. */
+function syncPad() {
+  $('padName').textContent = pad.connected ? pad.name : 'Bağlı değil'; $('padMap').disabled = !pad.connected; $('padReset').hidden = !pad.custom; $('padHint').textContent = !pad.connected ? 'Kolu tak ve bir tuşuna bas.' : pad.custom ? 'Kendi tuş atamaların kullanılıyor.' : pad.wheel ? 'Direksiyon seti: pedallar ters ya da eksikse tuşları ata.' : 'Tuşlar yanlışsa buradan ata.';
+  const L = pad.label; $('atlasPad').textContent = `${pad.wheel ? 'Yön tuşları' : 'Sol çubuk'} kaydırır, ${L('rt')} / ${L('lt')} yakınlaştırır, ${L('a')} seçer, ${L('b')} kapatır.`; $('padKeys').innerHTML = !pad.connected ? '' : [[`${L('rt')} / ${L('lt')}`, 'Gaz / fren, geri'], [pad.wheel ? 'Direksiyon' : 'Sol çubuk', 'Yön'], [L('a'), 'El freni'], [`${L('rb')} / ${L('lb')}`, 'Vites büyüt / küçült'], [L('x'), 'Motor'], [L('b'), 'Yola dön'], [L('y'), 'Kamera'], ['Sağ çubuk', 'Çevrene bak'], ['Yön ↑ / ↓', 'Far / vites türü'], ['Yön ← / →', 'Radar / sürüş modu'], [L('r3'), 'İn, bin'], [`${L('back')} / ${L('start')}`, 'Harita / duraklat']].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''); }
+$('rumble').addEventListener('change', e => apply({ rumble: e.target.checked })); $('padSens').addEventListener('input', e => apply({ padSens: +e.target.value })); $('rumble').checked = settings.rumble; $('padSens').value = settings.padSens; syncPad();
+for (const k of ['message', 'prompt']) { const say = hud[k]; hud[k] = function (a, b, ...r) { return say.call(this, pad.text(a), k === 'prompt' ? b : pad.text(b), ...r); }; }                        // ipuçları elde ne varsa ona göre yazılır
 const input = createInput(code => {
   if (splash.busy || menu.prefsOpen) return;                                    // pencere kendi tuşlarını yönetir
   if (code === 'KeyV') return toggleMute();
@@ -241,8 +255,9 @@ const input = createInput(code => {
   if ($('go').disabled) return; const at = document.activeElement;
   if (code === 'Enter') { if (!at?.closest('button, a')) menu.advance(); } else if (code === 'Escape') menu.back(); else if (code === 'KeyG') resume();
   else if (/^Digit[123]$/.test(code) && menu.step === 'car') COMMANDS[code]();
-}, () => game.view === 'drive');
-for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { audio.start(); for (const id of [...Object.keys(CLIPS), ...Object.keys(CARS)]) fetchSound(id, audio.ctx); }, { once: true, capture: true });          // ses motoru menüdeki ilk dokunuşta sessizce kurulur, sürüş başlarken değil
+}, () => game.view === 'drive', pad);
+function unlock() { audio.start(); for (const id of [...Object.keys(CLIPS), ...Object.keys(CARS)]) fetchSound(id, audio.ctx); }
+for (const e of ['pointerdown', 'keydown']) addEventListener(e, unlock, { once: true, capture: true });          // ses motoru menüdeki ilk dokunuşta sessizce kurulur, sürüş başlarken değil
 document.addEventListener('visibilitychange', () => { audio.suspend(document.hidden); music.suspend(document.hidden); input.clear(); });
 
 /** Gölgelendiricileri sürücüye topluca verip bitmelerini bekler: ilk çizimde tek tek derlenmelerinden hızlıdır, sayfayı da dondurmaz. */
@@ -281,8 +296,8 @@ let last = performance.now(), acc = 0, clock = 0, tick = 0, still = 0;
 /** Yakında hızla hareket eden bir şey yoksa gölge haritası iki karede bir çizilir; hareket varken gölge arabanın gerisinde kalıp titrerdi. */
 function calmScene() { if (foot.on || car.speed > 1.5) return false; if (race.active) for (const r of race.rivals) if (r.v > 1.5 && hypot(r.x - car.x, r.z - car.z) < 110) return false; return true; }
 function frame(now) {
-  requestAnimationFrame(frame); const began = performance.now();
-  const raw = (now - last) / 1000, dt = clamp(raw, 0, MAX_FRAME), playing = game.view === 'drive', paused = game.view === 'garage'; last = now; clock += dt; uTime.value = clock;
+  requestAnimationFrame(frame); const began = performance.now(); if (logger.on) logger.begin();
+  const raw = (now - last) / 1000, dt = clamp(raw, 0, MAX_FRAME), playing = game.view === 'drive', paused = game.view === 'garage'; last = now; clock += dt; uTime.value = clock; pad.update(dt, car);
 
   game.flow = atlas.open ? Math.max(0, game.flow - dt * 4) : Math.min(1, game.flow + dt * 4); const mapped = game.flow === 0;
   if (!paused && !mapped && !game.hold) {
@@ -306,8 +321,9 @@ function frame(now) {
   if (tick % 15 === 0) { const w = walking ? foot.me : car; audio.woods = woodsNear(w.x, w.z); audio.place = habitat(w.x, w.z, audio.woods); audio.day = 1 - smooth(.35, .8, weather.sky.dark); }
   if (tick++ % 6 === 0) cullDistant(camera.position);
   still = calmScene() ? still + 1 : 0; renderer.shadowMap.autoUpdate = still < 3 || tick % 2 === 0; reflections.update(); post.render(dt, reducedMotion || !playing || walking ? 0 : smooth(28, 85, car.speed) * .06);
-  pace.tick(performance.now() - began); const fps = post.measure(raw, f => playing && !game.hold && clock > 4 ? pace.judge(f) : ''); if (fps) { game.fps = fps; hud.setFps(fps); }
+  pace.tick(performance.now() - began); const fps = post.measure(raw, f => playing && !game.hold && clock > 4 ? pace.judge(f) : ''); if (fps) { game.fps = fps; hud.setFps(fps); } if (logger.on) logger.end(now, raw, began);
 }
 await progress('YAPAY ZEKA HAZIRLANIYOR...', .8, .97, 5000); camera.fov = 45; carView.sync(car, 1, 0, 0); await Promise.all([warmUp(), planRoutes()]); menu.prime(false); atlas.prepare(); rig.set(0, 'menu'); fitCar(CARS[settings.car]); apply(); panel.place(false); menu.ready(); splash.finish(); loadSounds(); syncPlay(); highlightGate();
-window.__game = { pace, post, env, view, reflections, setQuality, LEVELS, car, game, lap, track, checkpoints, camera, renderer, scene, carView, settings, store, rig, Car, CARS, setCar, MODES, autopilot, GameAudio, LapTimer, audio, weather, net, roads, crossings, viewpoints, river, stats, atlas, showMap, race, raceKit, rivalView, startRace, endRace, menu, launch, depart, splash, music, toMenu, foot, swap, getGroundHeight };   // konsoldan inceleme ve test için
+window.__game = { pace, post, env, view, reflections, setQuality, LEVELS, car, game, lap, track, checkpoints, camera, renderer, scene, carView, settings, store, rig, Car, CARS, setCar, MODES, autopilot, GameAudio, LapTimer, audio, weather, net, roads, crossings, viewpoints, river, stats, atlas, showMap, race, raceKit, rivalView, startRace, endRace, menu, launch, depart, splash, music, logger, pad, input, hud, raceHud, toMenu, foot, swap, getGroundHeight };   // konsoldan inceleme ve test için
+logger.init(window.__game); logger.onChange = on => { $('rec').textContent = on ? 'Kaydı bitir' : 'Kaydı başlat'; }; $('rec').addEventListener('click', () => { logger.toggle(); $('prefsClose').click(); });
 requestAnimationFrame(frame);

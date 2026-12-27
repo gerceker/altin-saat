@@ -52,6 +52,7 @@ export const splash = {
     $('loadText').textContent = text; if (filled() < from) { fill(from, 200); if (!still) await wait(30); } fill(to, ms);
     await new Promise(r => { const t = setTimeout(r, 60); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(); })); });       // geçiş ekrana ulaşmadan ağır iş başlamasın
   },
+  skip() { if (!early()) skip?.(true); },
   say(text) { $('loadText').textContent = text; },
   at(k) { if (k > goal) fill(k, 400); },
   /** Açılış yüklemesi bitti. */

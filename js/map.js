@@ -134,6 +134,8 @@ export function createMap(car, on) {
     places: PLACES,
     /** Görünümü bir noktaya getirir. */
     look(x, z, k, now = false) { goal.x = x; goal.z = z; goal.k = k; limit(); if (now) Object.assign(view, goal); },
+    /** Oyun kolu: saniyelik kaydırma (ekran payı) ve yakınlık; ortadaki yeri seçer. */
+    pan(x, y, z) { goal.x += x * W * .8 / view.k; goal.z += y * W * .8 / view.k; if (z) goal.k = clamp(goal.k * Math.exp(z * 1.8), fit(), 4); limit(); }, pickCenter() { pick(W / 2, H / 2); },
     /** Klavye: oklar ve WASD kaydırır, + − yakınlaştırır. Tuş kullanıldıysa true. */
     key(code) { const d = 90 / view.k, m = { ArrowLeft: [-d, 0], KeyA: [-d, 0], ArrowRight: [d, 0], KeyD: [d, 0], ArrowUp: [0, -d], KeyW: [0, -d], ArrowDown: [0, d], KeyS: [0, d] }[code]; if (m) { goal.x += m[0]; goal.z += m[1]; limit(); return true; } if (code === 'NumpadAdd' || code === 'Equal') { zoom(1.4); return true; } if (code === 'NumpadSubtract' || code === 'Minus') { zoom(1 / 1.4); return true; } if (code === 'Escape' && picked) { drop(); return true; } return false; } };
   return api;
