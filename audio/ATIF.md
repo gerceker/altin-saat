@@ -27,7 +27,7 @@ Kayıtlar değiştirildi: kısa bölümler seçildi, devirleri sabitlendi, tek k
 
 ## Müzik
 
-`menu.mp3`: “Gated Industrial Clicks”, [Suno](https://suno.com) ücretsiz planıyla yapıldı. Yalnızca ticari olmayan kullanım içindir; oyundan para kazanılacaksa çıkarılmalıdır.
+`menu-1.mp3` “Gated Industrial Clicks”, `menu-2.mp3` “Restrained Pulse”, `menu-3.mp3` “Cyberpunk Esintisi”: [Suno](https://suno.com) ücretsiz planıyla yapıldı. Yalnızca ticari olmayan kullanım içindir; oyundan para kazanılacaksa çıkarılmalıdır.
 
 ## Hesaplanan sesler
 

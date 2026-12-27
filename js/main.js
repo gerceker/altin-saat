@@ -188,7 +188,7 @@ function depart() {
 /** Duraklatılan sürüşe ya da yarışa kaldığı yerden döner. */
 function resume() { if (game.view === 'garage') enter(); }
 /** Yarışı bırakıp ana menünün ilk adımına döner. */
-function toMenu() { endRace(); if (foot.leave()) seated(); game.view = 'menu'; shown = ''; open('car'); }
+function toMenu() { if (race.state === 'done') music.restart(); endRace(); if (foot.leave()) seated(); game.view = 'menu'; shown = ''; open('car'); }
 function open(step, paused = false) { smoke.visible = false; car.rough = car.hit = 0; rig.orbit = 0; rig.set(rig.mode, 'garage'); panel.place(false); $('hud').classList.remove('on'); apply(); menu.show(true, { step, paused }); input.clear(); }                      // donmuş duman aracı kapatmasın
 /** G ya da Esc. Yarışta yalnızca duraklatma ekranı açılır; bitmiş yarışta sonuçlar, sonra ana menü. */
 function garage() {
