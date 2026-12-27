@@ -8,7 +8,7 @@ export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); r
 export const damp = (a, b, rate, dt) => lerp(a, b, 1 - exp(-rate * dt));          // kare hızından bağımsız yumuşatma
 export const approach = (a, b, d) => a < b ? min(a + d, b) : max(a - d, b);
 export const wrapPi = a => a - 2 * PI * Math.round(a / (2 * PI));
-export const mod = (a, n) => ((a % n) + n) % n;
+export const mod = (a, n) => a >= 0 && a < n ? a : ((a % n) + n) % n;
 /** Tohumlu rastgele üreteç: dünya her açılışta aynıdır. */
 export const rng = seed => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
   t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };

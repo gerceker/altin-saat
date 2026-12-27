@@ -1,11 +1,11 @@
-/* Yarış parkurları: mevcut yolların parçalarından dikilen dört kapalı tur. Her tur 2 m'de bir örnek taşır: orta çizgi, sürülebilir genişlik, ideal çizgi, yükseklik ve
+/* Yarış parkurları: mevcut yolların parçalarından dikilen beş kapalı tur. Her tur 2 m'de bir örnek taşır: orta çizgi, sürülebilir genişlik, ideal çizgi, yükseklik ve
    araca göre hız profili. Sahneyi bilmez; yol ağına ve engellere yalnızca sorar. Bir parkur ilk kez istendiğinde kurulur. */
 import { PI, sin, cos, abs, min, max, hypot, sqrt, atan2, clamp, lerp, smooth, wrapPi, mod } from './utils.js';
 import { net, roads } from './network.js';
 import { track, START_S } from './track.js';
 import { obstaclesAt } from './obstacles.js';
 
-const end = id => roads[id].length, L0 = track.length;
+const end = id => roads[id].length, L0 = track.length, FROM = 3830;
 /** Parçalar: [yol, başlangıç, bitiş] (m). Bitiş küçükse yol ters yönde gidilir. İlk parçanın başı başlangıç çizgisidir. */
 export const ROUTES = [
   { id: 'kisa', name: 'Kısa', title: 'Kordon Turu', note: 'Kordon ve şehir sokakları. Dik köşeler, kısa düzlükler.', km: 1.5, gates: 5,
@@ -16,6 +16,8 @@ export const ROUTES = [
     legs: () => [[0, START_S, 521], [1, 0, end(1)], [0, 2268, 2836], [2, 0, end(2)], [0, 3071, L0 + START_S]] },
   { id: 'hizli', name: 'Hızlı', title: 'O-55 Halkası', note: 'Otoyol düzlükleri ve geniş virajlar; dönüş Tepe Yolu üzerinden.', km: 6.5, gates: 8,
     legs: () => [[4, 900, 5337], [16, end(16), 0], [5, 320, 0], [15, 0, end(15)], [4, 630, 900]] },
+  { id: 'mercan', name: 'Mercan', title: 'Mercan Halkası', note: 'Yalıyarlar, kemerli köprü, köy düzlüğü ve Kartal Geçidi: en uzun parkur.', km: 12.3, gates: 12,
+    legs: () => { const at = (x, z) => roads[4].query(x, z, -1, {}).s; return [[19, FROM, end(19)], [20, 0, end(20)], [4, at(3880, -775), at(3562, -262)], [19, 0, FROM]]; } },
 ];
 export const routeOf = id => ROUTES.find(r => r.id === id) || ROUTES[0];
 

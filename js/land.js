@@ -1,10 +1,10 @@
 /* Doğal arazi, dere ve biyom maskesi: sahneyi bilmeyen saf işlevler. Arazi ağı, bitki örtüsü, zemin rengi ve harita aynı veriyi okur. */
 import { abs, min, max, hypot, exp, clamp, lerp, smooth, fbm } from './utils.js';
 import { makeRoad } from './road.js';
-import { inlet, eastness, cityGap, cityY } from './region.js';
+import { inlet, eastness, cityGap, cityY, bend, farness, cliff, plain } from './region.js';
 
-export const coastZ = x => 448 + (fbm(x * .004 + 9, 2.2, 3) - .5) * 70 + 60 * smooth(700, 1300, abs(x)) - inlet(x);
-export const ISLANDS = [[-260, 1250, 210, 95], [620, 1480, 260, 120], [150, 1330, 90, 42], [2350, 1700, 270, 105], [3300, 1420, 170, 70]];
+export const coastZ = x => 448 + (fbm(x * .004 + 9, 2.2, 3) - .5) * 70 + 60 * smooth(700, 1300, abs(x)) - inlet(x) + bend(x);
+export const ISLANDS = [[-260, 1250, 210, 95], [620, 1480, 260, 120], [150, 1330, 90, 42], [2350, 1700, 270, 105], [3300, 1420, 170, 70], [5150, 1170, 190, 80], [7750, 1085, 240, 90]];
 /** Dere vadisi açılmadan önceki arazi. */
 export function wild(x, z) {
   const d = coastZ(x) - z, n = fbm(x * .0021 + 3, z * .0021 + 8, 5), ridge = 1 - abs(2 * fbm(x * .0032 + 40, z * .0032, 4) - 1);
@@ -13,6 +13,8 @@ export function wild(x, z) {
   { const D = hypot(x + 455, z + 745), top = 112 + max(0, D - 215) * .62 + (n - .5) * 22; if (h > top - 14) { const t = clamp((h - top + 14) / 28, 0, 1); h = lerp(h, top, t * t * (3 - 2 * t)); } }           // seyir tepesi: güneye açık yayvan sırt, arkasında kayalık yükselir
   const east = eastness(x); if (east > 0) { let e = d < 0 ? max(d * .085, -16) : min(d * .09, 4.2); e += smooth(60, 620, d) * (7 + 34 * n * ridge) + smooth(640, 1150, d) * (16 + 60 * n) * (.6 + .8 * ridge) + smooth(1500, 2050, d) * 330 * n * ridge + smooth(60, 120, d) * (fbm(x * .03, z * .03, 3) - .5) * 5;
     h = lerp(h, e, east); const g = cityGap(x, z); if (g < 110) h = lerp(cityY(x, z) - 1.1, h, smooth(4, 110, g)); }
+  const fk = farness(x); if (fk > 0) { const c = cliff(x), pl = plain(x), d0 = d - bend(x), dm = min(d, d0), D = lerp(dm, d0, smooth(60, 420, dm)); let e = d < 0 ? max(d * lerp(.085, .16, c), -16) : min(d * .09, 4.2);
+    e += c * smooth(8, 95, d) * (19 + 26 * n) + smooth(60, 620, D) * (8 + 58 * n * ridge) * (1 - .72 * pl) + smooth(460, 1150, D) * (24 + 44 * n + 78 * n * ridge) * (1 - .3 * pl) + smooth(1400, 2050, D) * 330 * n * ridge + smooth(40, 120, d) * (fbm(x * .03, z * .03, 3) - .5) * (5 + 5 * c); h = lerp(h, e, fk); }
   for (const [ix, iz, r, ih] of ISLANDS) h += ih * exp(-(((x - ix) ** 2 + (z - iz) ** 2) / (r * r))) * (.7 + .6 * n) * 1.2;
   return h;
 }

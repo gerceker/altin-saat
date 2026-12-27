@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { PI, sin, cos, abs, min, max, hypot, floor, lerp, rng, hash2 } from './utils.js';
 import { track } from './track.js';
+import { roads, bays } from './network.js';
 import { scene } from './scene.js';
 import { DETAIL_LAYER } from './reflections.js';
 import { detailTex, weather } from './textures.js';
@@ -17,9 +18,13 @@ export const houses = (() => { let list = null; return () => { if (list) return 
     const hs = [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]].map(([p, q]) => { const u = p * (depth / 2 + 1), v = q * (front / 2 + 1); return gridAt(heights, x + u * cos(a) + v * sin(a), z - u * sin(a) + v * cos(a)); }), lo = min(...hs), hi = max(...hs);
     if (gridAt(roadDist, x, z) < 17 || gridAt(streamDist, x, z) < 26 || hi - lo > 2.4 || list.some(h => hypot(h.x - x, h.z - z) < 25)) continue;
     list.push({ x, z, a, front, depth, lo, y: hi + .12, floors: r() < .25 ? 1 : r() < .85 ? 2 : 3, seed: floor(r() * 1e6) }); }
+  /* Zeytinli köyü: uzun yolun iki yanında, kara tarafında iki sıra */
+  { const T = roads[19], r = rng(808); for (const [sd, from, step] of [[-1, 20, 29], [1, 17, 37], [-1, 62, 38]]) for (let s = T.query(7090, 421, -1, {}).s; T.px[T.idx(s)] < 7830; s += step) { const i = T.idx(s); if (r() < .14 || bays.some(b => b.road === T && b.side === sd && abs(b.s - s) < b.len / 2 + 26)) continue; const front = 9 + r() * 5, depth = 8 + r() * 3, lat = sd * ((sd > 0 ? T.offR : T.offL)[i] + from + r() * (from > 50 ? 26 : 7)), x = T.px[i] - T.tz[i] * lat, z = T.pz[i] + T.tx[i] * lat, a = T.yaw[i] + (sd > 0 ? PI : 0) + (r() - .5) * .22;
+    const hs = [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]].map(([p, q]) => { const u = p * (depth / 2 + 1), v = q * (front / 2 + 1); return gridAt(heights, x + u * cos(a) + v * sin(a), z - u * sin(a) + v * cos(a)); }), lo = min(...hs), hi = max(...hs);
+    if (lo < 2.6 || hi - lo > 2.6 || gridAt(roadDist, x, z) < 13 || list.some(h => hypot(h.x - x, h.z - z) < 24)) continue; list.push({ x, z, a, front, depth, lo, y: hi + .12, floors: r() < .34 ? 1 : 2, seed: floor(r() * 1e6) }); } }
   return list; }; })();
 /** Nokta bir evin bahçesine düşüyor mu? */
-export const inYard = (x, z, pad = 2) => houses().some(h => { const dx = x - h.x, dz = z - h.z, u = dx * cos(h.a) - dz * sin(h.a), v = dx * sin(h.a) + dz * cos(h.a); return u > -h.depth / 2 - 4 - pad && u < h.depth / 2 + 7 + pad && abs(v) < h.front / 2 + 4.5 + pad; });
+export const inYard = (x, z, pad = 2) => houses().some(h => { const dx = x - h.x, dz = z - h.z; if (abs(dx) > 24 + pad * 2 || abs(dz) > 24 + pad * 2) return false; const u = dx * cos(h.a) - dz * sin(h.a), v = dx * sin(h.a) + dz * cos(h.a); return u > -h.depth / 2 - 4 - pad && u < h.depth / 2 + 7 + pad && abs(v) < h.front / 2 + 4.5 + pad; });
 
 /** Malzeme başına üçgen biriktirir; geçerli dönüşüm (ev × cephe) tepe noktalarına uygulanır. ext: sıvada saçağa uzaklık. */
 class Mesher {

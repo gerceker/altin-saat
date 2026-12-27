@@ -29,6 +29,9 @@ export function makeRoad(o) {
   const zero = () => new Float32Array(N);
 
   let bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9; for (let i = 0; i < N; i++) { bx0 = min(bx0, px[i]); bx1 = max(bx1, px[i]); bz0 = min(bz0, pz[i]); bz1 = max(bz1, pz[i]); }
+  /* Tam taramayı hızlandıran kutular: 96 örneklik her parçanın çevresi. Daha yakını bulunmuş uzak parçalar örnek örnek gezilmez; sonuç aynıdır. */
+  const SPAN = 96, boxes = []; for (let a = 0; a < N; a += SPAN) { const b = [1e9, -1e9, 1e9, -1e9]; for (let i = a; i < min(a + SPAN, N); i++) { b[0] = min(b[0], px[i]); b[1] = max(b[1], px[i]); b[2] = min(b[2], pz[i]); b[3] = max(b[3], pz[i]); } boxes.push(b); }
+  let last = 0;
   const road = {
     id: 0, name: '', ...o, hw, closed, N, ds, length, px, py, pz, tx, tz, yaw, curv, bank, offL, offR, paved, kerb,
     padL: zero(), padR: zero(),              // seyir cebi: asfaltın o yandaki ek genişliği
@@ -52,8 +55,9 @@ export function makeRoad(o) {
       let i = hint, best = i < 0 ? Infinity : d2(i);
       if (i >= 0) for (let n = 0; n < 80; n++) { const a = at(i + 1), b = at(i - 1), da = d2(a), db = d2(b);
         if (da < best && da <= db) { i = a; best = da; } else if (db < best) { i = b; best = db; } else break; }
-      if (best > 1600) { for (let k = 0; k < N; k += 6) { const d = d2(k); if (d < best || i < 0) { best = d; i = k; } }
-        for (let k = i - 6, e = i + 6; k <= e; k++) { const q = at(k), d = d2(q); if (d < best) { best = d; i = q; } } }
+      if (best > 1600) { const near = (Math.sqrt(d2(last)) + 14) ** 2;                    // son yanıtın uzaklığı: bundan uzaktaki parçalar en yakını taşıyamaz
+        for (let a = 0, n = 0; a < N; a += SPAN, n++) { const b = boxes[n], ex = max(b[0] - x, x - b[1], 0), ez = max(b[2] - z, z - b[3], 0); const e2 = ex * ex + ez * ez; if (e2 >= best || e2 > near) continue; for (let k = a, e = min(a + SPAN, N); k < e; k += 6) { const d = d2(k); if (d < best || i < 0) { best = d; i = k; } } }
+        for (let k = i - 6, e = i + 6; k <= e; k++) { const q = at(k), d = d2(q); if (d < best) { best = d; i = q; } } last = i; }
       const al = (x - px[i]) * tx[i] + (z - pz[i]) * tz[i];
       const j = al >= 0 ? i : at(i - 1), k = at(j + 1), f = j === k ? 0 : clamp(j === i ? al / ds : 1 + al / ds, 0, 1);
       let ax = lerp(tx[j], tx[k], f), az = lerp(tz[j], tz[k], f); const l = hypot(ax, az); ax /= l; az /= l;

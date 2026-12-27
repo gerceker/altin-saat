@@ -12,11 +12,11 @@ import { TRI } from './surfaces.js';
 export { coastZ };
 /* --- Arazi yükseklikleri --- */
 /** Izgara: batı ucu X0, kuzey ucu Z0. Eski bölge ilk 420 sütundur; harita doğuya doğru uzar. */
-export const T_CELL = 3400 / 420, T_NX = 756, T_NZ = 420, X0 = -1700, Z0 = -1950, X1 = X0 + T_NX * T_CELL, Z1 = Z0 + T_NZ * T_CELL;
+export const T_CELL = 3400 / 420, T_NX = 1344, T_NZ = 420, X0 = -1700, Z0 = -1950, X1 = X0 + T_NX * T_CELL, Z1 = Z0 + T_NZ * T_CELL;
 const SIZE = (T_NX + 1) * (T_NZ + 1);
 export const heights = new Float32Array(SIZE), roadDist = new Float32Array(SIZE), streamDist = new Float32Array(SIZE), woods = new Float32Array(SIZE);
 /** Köprünün altında yol dolgusu yoktur: uçlardan suya doğru biter. */
-const bridgeLift = (r, i, hw) => { const c = crossings.find(c => c.road === r && i >= c.i0 && i <= c.i1); return 62 * min(1, min(i - c.i0, c.i1 - i) * r.ds / max(5, (c.i1 - c.i0) * r.ds / 2 - (c.over ? c.hw : hw) - 2)); };
+const bridgeLift = (r, i, hw) => { const c = crossings.find(c => c.road === r && i >= c.i0 && i <= c.i1); if (c.sea) return 62 * min(1, min(i - c.i0, c.i1 - i) * r.ds / 16); return 62 * min(1, min(i - c.i0, c.i1 - i) * r.ds / max(5, (c.i1 - c.i0) * r.ds / 2 - (c.over ? c.hw : hw) - 2)); };
 /** Yükseklik ızgarası: doğal arazi (dere vadisiyle) → yolların dolgu ve yarmaları → dere yatağı. Aynı turda yola ve dereye uzaklık ile orman yoğunluğu da yazılır. */
 export function fillHeights() { const q = {}, s = {}, n = T_NX + 1;
   for (let j = 0, k = 0; j <= T_NZ; j++) for (let i = 0; i <= T_NX; i++, k++) {
@@ -123,6 +123,6 @@ export function buildTerrain({ groundTex, groundNrm, waveNrm, soil, gravel }) {
         .replace('#include <normal_fragment_maps>', /* glsl */`
           vec2 w1 = texture2D(uWave, vW.xz * .023 + uTime * vec2(.011, .007)).xy + texture2D(uWave, vW.xz * .0071 - uTime * vec2(.004, .006)).xy + texture2D(uWave, vW.zx * .083 + uTime * vec2(-.02, .024)).xy - 1.5;
           normal = normalize(mat3(viewMatrix) * normalize(vec3(w1.x * .34, 1., w1.y * .34)));`); };
-    const g = new THREE.PlaneGeometry(24000, 20000); g.rotateX(-PI / 2); g.translate(1400, 0, 0); addMesh(g, m); }
+    const g = new THREE.PlaneGeometry(29000, 20000); g.rotateX(-PI / 2); g.translate(3740, 0, 0); addMesh(g, m); }
   return groundMat;
 }

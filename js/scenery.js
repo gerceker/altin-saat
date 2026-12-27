@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PI, sin, cos, abs, max, min, hypot, floor, clamp, lerp, smooth, rng, fbm } from './utils.js';
-import { net, river, OLD, EAST } from './network.js';
+import { net, river, OLD, EAST, FAR } from './network.js';
+import { FAR_X, cliff } from './region.js';
 import { scene, uTime } from './scene.js';
 import { weather } from './textures.js';
 import { TRI } from './surfaces.js';
@@ -129,9 +130,9 @@ export function buildScenery({ needleTex, leafTex, frondTex, grassTex, soil }, g
   const tint = (dry = .25) => { const k = r(); return k < dry ? hsl(.105 + r() * .04, .20 + r() * .16, .62 + r() * .26) : k < .85 ? hsl(.16 + r() * .09, .08 + r() * .14, .52 + r() * .38) : hsl(.28 + r() * .12, .07 + r() * .08, .50 + r() * .28); };
   const rockTint = () => { const v = .66 + r() * .5, w = (r() - .3) * .10; return new THREE.Color(v * (1 + w), v * .97, v * (.92 - w)); }, slopeAt = (x, z) => hypot(gridAt(heights, x + 6, z) - gridAt(heights, x - 6, z), gridAt(heights, x, z + 6) - gridAt(heights, x, z - 6)) / 12;
   /* İki bölge ayrı ekilir: eski batı ve yeni doğu. Doğunun yolları ayrı tohumla işlendiği için batının görünüşü korunur */
-  const WILD = EAST.filter(T => T.style !== 'city'), ZONES = [{ roads: OLD, x0: -1640, x1: 1240, z0: -1880, z1: 420, k: 1, west: true }, { roads: WILD, x0: 1240, x1: X1 - 40, z0: Z0 + 70, z1: 440, k: .85, west: false }];
+  const WILD = EAST.filter(T => T.style !== 'city' && !FAR.includes(T)), ZONES = [{ roads: OLD, x0: -1640, x1: 1240, z0: -1880, z1: 420, k: 1, west: true }, { roads: WILD, x0: 1240, x1: FAR_X, z0: Z0 + 70, z1: 440, k: .85, west: false }, { roads: FAR, x0: FAR_X, x1: X1 - 40, z0: Z0 + 70, z1: 780, k: .85, west: false, far: true }];
   const PINE = { key: 'p', geo: pinesFar[0], mat: needleMat }, BROAD = { key: 'b', geo: broadsFar[0], mat: leafMat }, CYPRESS = { key: 'c', geo: cypressFar, mat: leafMat };
-  for (const zone of ZONES) { if (!zone.west) r = rng(77); const { roads } = zone;
+  for (const zone of ZONES) { if (!zone.west) r = rng(zone.far ? 79 : 77); const { roads } = zone;
   /** Yol ağında uzunluğa göre eşit olasılıklı bir örnek. */
   const total = roads.reduce((n, T) => n + T.N, 0), pick = () => { let k = floor(r() * total); for (const T of roads) { if (k < T.N) return [T, k]; k -= T.N; } return [roads[0], 0]; };
   const beside = (T, i, lat) => ({ x: T.px[i] - T.tz[i] * lat, z: T.pz[i] + T.tx[i] * lat }), side = () => r() < .5 ? -1 : 1, wood = (x, z) => gridAt(woods, x, z), stream = (x, z) => gridAt(streamDist, x, z);
@@ -146,6 +147,8 @@ export function buildScenery({ needleTex, leafTex, frondTex, grassTex, soil }, g
       const patch = fbm(x * .0085 + 90, z * .0085 + 4, 3) + smooth(25, 95, h) * .22 - smooth(60, 12, sd) * .34 + (r() - .5) * .10;                              // aynı türden ağaçlar bir arada durur
       if (patch > .53) { const s = (.62 + r() ** 1.3 * .85) * far; P.push({ ...it, v: any(), s: [s * w, s * (.9 + r() * .4), s * w], c: r() < .84 ? hsl(.21 + r() * .10, .06 + r() * .12, .44 + r() * .34) : tint(.4) }); }
       else { const tallV = sd < 40 || r() < .5, v = tallV ? (r() < .6 ? 2 : 0) : r() < .75 ? 0 : 3, s = (.66 + r() ** 1.4 * .72) * far; B.push({ ...it, v, s: [s * w, s * (.86 + r() * .4), s * w], c: r() < .82 ? hsl(.19 + r() * .09, .08 + r() * .15, .48 + r() * .34) : tint(.3) }); } }
+    /* Zeytinlikler: köyün gerisinde sıra sıra dikili ağaçlar */
+    if (zone.far) for (const [x0, x1, z0, z1] of [[6930, 7270, 214, 330], [7330, 7560, 190, 322], [7610, 7930, 170, 300]]) for (let x = x0; x < x1; x += 9.5) for (let z = z0; z < z1; z += 8.5) { const u = x + (r() - .5) * 1.6, v = z + (r() - .5) * 1.6; if (r() < .07 || gridAt(roadDist, u, v) < 8 || slopeAt(u, v) > .4 || inYard(u, v)) continue; const s = .62 + r() * .34; B.push({ x: u, y: landAt(u, v) - .12, z: v, r: r() * 6.3, rx: lean(), rz: lean(), v: 1, s: [s, s * (.85 + r() * .25), s], c: hsl(.20 + r() * .05, .06 + r() * .06, .66 + r() * .22) }); }
     if (zone.west) for (const g of garden.trees) B.push({ ...g, v: r() < .7 ? 1 : 0, c: tint(.1) });
     stats.trees = (stats.trees || 0) + P.length + B.length + C.length; pines.forEach((g, k) => scatterLod(g, pinesFar[k], needleMat, P.filter(i => i.v % 3 === k), PINE)); broads.forEach((g, k) => scatterLod(g, broadsFar[k], leafMat, B.filter(i => i.v % 4 === k), BROAD)); scatterLod(cypress, cypressFar, leafMat, C, CYPRESS); }
   /* Palmiyeler: sahil düzlüğünde, tekli ve ikili-üçlü öbekler */
@@ -161,7 +164,11 @@ export function buildScenery({ needleTex, leafTex, frondTex, grassTex, soil }, g
   { const L = [], put = (x, z, s, flat = .7, inWater = false) => { const d = gridAt(roadDist, x, z), y = landAt(x, z); if (d < 2.4 + s * 1.35 || !inWater && stream(x, z) < s || inYard(x, z, 0) || !zone.west && cityGap(x, z) < 6) return; L.push({ x, y: y - s * (.10 + r() * .22), z, r: r() * 6.3, rx: (r() - .5) * .7, rz: (r() - .5) * .7, v: any(), s: [s * (.8 + r() * .5), s * flat * (.75 + r() * .5), s * (.8 + r() * .5)], c: rockTint() }); };
     for (let n = 0; n < 16000 && L.length < 2300; n++) { const [T, i] = pick(), c = beside(T, i, side() * (13 + r() ** 1.4 * 125)), sl = slopeAt(c.x, c.z), h = gridAt(heights, c.x, c.z), dry = 1 - wood(c.x, c.z), stony = smooth(.46, .62, fbm(c.x * .012 + 31, c.z * .012, 3)); if (h < -1 || r() > .03 + dry * (.05 + stony * .30) + sl * .9) continue; const big = .6 + r() ** 2.2 * (sl > .3 ? 3.6 : 2.1); put(c.x, c.z, big, .82); for (let k = 0, m = 2 + floor(r() * (4 + stony * 5)); k < m; k++) { const a = r() * 6.3, d = big * (1 + r() * 2.2); put(c.x + cos(a) * d, c.z + sin(a) * d, big * (.10 + r() * .32)); } }
     if (zone.west) for (let n = 0; n < 950; n++) { const i = floor(r() * (river.N - 60)), hw = river.half[i], lat = side() * (hw * (.35 + r() ** .6 * .95)), { x, z } = beside(river, i, lat), s = .16 + r() ** 3 * 1.25; put(x, z, s, .72, true); if (L.length && L.at(-1).x === x) L.at(-1).y = river.py[i] - (abs(lat) < hw ? .42 : -.05) + s * .1; }
-    for (let n = 0, m = 0; n < 5000 && m < 260; n++) { const x = zone.west ? (r() - .5) * 2300 : 1240 + r() * (X1 - 1300), z = coastZ(x) - 20 + r() * 34, h = gridAt(heights, x, z); if (h < -1.2 || h > 3) continue; m++; put(x, z, .35 + r() ** 3 * 1.9); }
+    for (let n = 0, m = 0; n < 5000 && m < 260; n++) { const x = zone.west ? (r() - .5) * 2300 : zone.x0 + r() * (zone.x1 - zone.x0), z = coastZ(x) - 20 + r() * 34, h = gridAt(heights, x, z); if (h < -1.2 || h > 3) continue; m++; put(x, z, .35 + r() ** 3 * 1.9); }
+    /* Yalıyarın dibinde denizden çıkan kaya öbekleri */
+    if (zone.far) for (let n = 0; n < 420; n++) { const x = lerp(4450, 6800, r()), c = cliff(x); if (r() > c) continue; const z = coastZ(x) + 4 + r() ** 2 * 46, h = gridAt(heights, x, z), s = 1.2 + r() ** 2.4 * 6.5; if (h > 1.5 || h < -7) continue; L.push({ x, y: max(h, -s * .9) + s * .12, z, r: r() * 6.3, rx: (r() - .5) * .5, rz: (r() - .5) * .5, v: any(), s: [s * (.8 + r() * .5), s * (1 + r() * .7), s * (.8 + r() * .5)], c: rockTint() }); }
+    /* Yalıyar yüzünden dışarı taşan, toprağa gömülü çıkıntılar: dik yerlerde öbek öbek, enine yatık */
+    if (zone.far) for (let n = 0; n < 5200; n++) { const x = lerp(4450, 6900, r()), z = coastZ(x) - 1 - r() * 74, sl = slopeAt(x, z); if (r() > cliff(x) || sl < .55 || fbm(x * .021 + 5, z * .034, 3) < .5 || gridAt(roadDist, x, z) < 14) continue; const s = .9 + r() ** 2 * 3.6 * smooth(.5, .95, sl); L.push({ x, y: landAt(x, z) - s * .34, z, r: r() * 6.3, rx: (r() - .5) * .6, rz: (r() - .5) * .6, v: any(), s: [s * (1 + r() * .9), s * (.6 + r() * .5), s * (.9 + r() * .6)], c: rockTint() }); }
     for (const t of L) if (t.s[1] > .34) solid(t.x, t.z, Math.min(t.s[0], t.s[2]) * .82);
     stats.rocks = (stats.rocks || 0) + L.length; scatterVar(rocks, rockMat, L.filter(t => t.s[1] > .8), { cell: 700, far: 620, name: 'kaya' }); scatter(rocks[1], rockMat, L.filter(t => t.s[1] <= .8), { cell: 280, layer: DETAIL_LAYER, far: 210, name: 'kaya' }); }
   /* --- Banket taşları ve otlar: yalnızca yol yakınında, gölge düşürmez. Ormanda ve dere boyunda uzun yeşil, bozkırda kısa ve sarı --- */
@@ -174,8 +181,8 @@ export function buildScenery({ needleTex, leafTex, frondTex, grassTex, soil }, g
   }
 
   /* Deniz feneri */
-  { const lh = new THREE.Group(), white = weather(new THREE.MeshStandardMaterial({ color: 0xc9c4b8, roughness: .85 })), red = weather(new THREE.MeshStandardMaterial({ color: 0x7e4038, roughness: .8 })); [[2.6, 2.3, 7, 3.5, white], [2.3, 2, 6, 10, red], [2, 1.7, 6, 16, white], [2.4, 2.4, .5, 19.2, red], [.1, 1.8, 1.8, 22.8, red]].forEach(([a, b, h, y, m]) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(a, b === 1.8 ? b : b + .3, h, 20), m); c.position.y = y; lh.add(c); });
-    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 2.4, 14), new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffd28a, emissiveIntensity: 3 })); lamp.position.y = 20.6; lh.add(lamp); const lx = 742, lz = coastZ(742) - 12; solid(lx, lz, 2.7); lh.position.set(lx, gridAt(heights, lx, lz) - 1, lz); scene.add(lh); }
+  const [tip] = [FAR[3]].map(T => { const i = T.query(6515, 760, -1, {}).i, d = T.offR[i] + 17; return { x: T.px[i] - T.tz[i] * d, z: T.pz[i] + T.tx[i] * d }; }); for (const at of [{ x: 742, z: coastZ(742) - 12 }, tip]) { const lh = new THREE.Group(), white = weather(new THREE.MeshStandardMaterial({ color: 0xc9c4b8, roughness: .85 })), red = weather(new THREE.MeshStandardMaterial({ color: 0x7e4038, roughness: .8 })); [[2.6, 2.3, 7, 3.5, white], [2.3, 2, 6, 10, red], [2, 1.7, 6, 16, white], [2.4, 2.4, .5, 19.2, red], [.1, 1.8, 1.8, 22.8, red]].forEach(([a, b, h, y, m]) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(a, b === 1.8 ? b : b + .3, h, 20), m); c.position.y = y; lh.add(c); });
+    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 2.4, 14), new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffd28a, emissiveIntensity: 3 })); lamp.position.y = 20.6; lh.add(lamp); const lx = at.x, lz = at.z; solid(lx, lz, 2.7); lh.position.set(lx, gridAt(heights, lx, lz) - 1, lz); scene.add(lh); }
   sealForest();
   return { rock: rocks[0], rockMat, tuft: tufts[1], grass: tufts[0], grassMat, bush: bushes[1], bushMat, rockTint, tint };
 }

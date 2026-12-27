@@ -13,6 +13,13 @@ import { DETAIL_LAYER } from './reflections.js';
 
 const plain = g => { const o = g.index ? g.toNonIndexed() : g; o.deleteAttribute('uv'); return o; };
 
+/** Koyu ayaksız geçen beton kemer: iki kaburga, çapraz kirişler ve tabliyeyi taşıyan dikmeler. put(geometri, örnek): geometri o örneğin yerel ekseninde, yüksekliği mutlaktır. */
+function arch(c, T, H, put) {
+  const mid = c.mid, half = (c.i1 - c.i0) / 2 * T.ds - 10, top = T.py[mid] - H - 1.5, foot = 2, X = T.hw * .66, y = u => top - (top - foot) * u * u, n = 44, S = u => T.at(mid + Math.round(u * half / T.ds));
+  for (let k = 0; k < n; k++) { const a = -1 + 2 * k / n, b = -1 + 2 * (k + 1) / n, m = (a + b) / 2, i = S(m), dz = (b - a) * half, dy = y(b) - y(a), h = 1.7 + 1.5 * m * m; for (const x of [-X, X]) put(new THREE.BoxGeometry(1.7, h, Math.hypot(dz, dy) + .25).rotateX(Math.atan2(dy, dz)).translate(x, (y(a) + y(b)) / 2, 0), i); if (k % 4 === 2) put(new THREE.BoxGeometry(X * 2, 1.1, .8).translate(0, y(m), 0), i); }
+  const posts = Math.round(half * 2 / 13.5); for (let k = 0; k <= posts; k++) { const u = -1 + 2 * k / posts, i = S(u), t = T.py[i] - H, h = t - y(u) + .6; if (h < 2.2) continue; for (const x of [-X, X]) put(new THREE.BoxGeometry(1.0, h, .9).translate(x, t - h / 2, 0), i); put(new THREE.BoxGeometry(T.hw * 2 + 1, .9, 1.2).translate(0, t - .4, 0), i); if (h > 16) put(new THREE.BoxGeometry(X * 2, .7, .7).translate(0, t - h * .5, 0), i); }
+  for (const u of [-1, 1]) put(new THREE.BoxGeometry(X * 2 + 5, 9, 8).translate(0, foot - 2, 0), S(u));
+}
 export function buildBridges({ masonry }) {
   const concrete = weather(new THREE.MeshStandardMaterial({ color: 0x8d887d, roughness: .93, flatShading: true }), { amp: .36, freq: .28 }), steel = weather(new THREE.MeshStandardMaterial({ color: 0x7e8588, metalness: .7, roughness: .5 }), { amp: .3, freq: .6 });
   const m = new THREE.Matrix4(), e = new THREE.Euler(), qn = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), at = (p, yaw) => m.compose(new THREE.Vector3(p.x, p.y, p.z), qn.setFromEuler(e.set(0, yaw, 0)), one);
@@ -24,7 +31,8 @@ export function buildBridges({ masonry }) {
     for (const sd of [-1, 1]) for (const [up, r] of [[1.12, .045], [.94, .028]]) addMesh(ribbon(T, 5, (i, j) => { const a = j / 4 * 2 * PI; return [sd * (off(i, sd) + .33) + sin(a) * r, up + cos(a) * r, 0]; }, range), steel, true);
     for (let i = c.i0; i <= c.i1; i++) for (const sd of [-1, 1]) { const p = T.world(i, sd * (off(i, sd) + .33), .95, {}); solid.push([new THREE.BoxGeometry(.05, .40, .05).applyMatrix4(at(p, T.yaw[i])), steel]); }
     /* Orta ayaklar: su yatağının dışına gelecek biçimde; ayak dibinde geniş temel */
-    const n = c.over ? 2 : max(1, Math.round((c.i1 - c.i0) * T.ds / (tall ? 24 : 15))); for (let k = 1; k < n; k++) { const i = Math.round(c.i0 + (c.i1 - c.i0) * k / n), y = T.py[i] - H - .25, p = T.world(i, 0, 0, {}), g = min(gridAt(heights, p.x, p.z), riverAt(p.x, p.z).y) - 1.5, h = y - g, W = T.hw * 2; if (h < 1.2) continue; if (c.over) { const q = c.over.query(p.x, p.z, -1, {}), l = abs(q.lat); if (l > 1 && l < c.over.hw + 2.2) continue; if (l <= 1) obstacle(p.x, p.z, .75, 4.6, c.over.yaw[q.i], q.y, 5.5); }
+    if (c.sea) arch(c, T, H, (geo, i) => { const q = T.world(i, 0, 0, {}); solid.push([geo.applyMatrix4(at({ x: q.x, y: 0, z: q.z }, T.yaw[i])), concrete]); });
+    const n = c.sea ? 1 : c.over ? 2 : max(1, Math.round((c.i1 - c.i0) * T.ds / (tall ? 24 : 15))); for (let k = 1; k < n; k++) { const i = Math.round(c.i0 + (c.i1 - c.i0) * k / n), y = T.py[i] - H - .25, p = T.world(i, 0, 0, {}), g = min(gridAt(heights, p.x, p.z), riverAt(p.x, p.z).y) - 1.5, h = y - g, W = T.hw * 2; if (h < 1.2) continue; if (c.over) { const q = c.over.query(p.x, p.z, -1, {}), l = abs(q.lat); if (l > 1 && l < c.over.hw + 2.2) continue; if (l <= 1) obstacle(p.x, p.z, .75, 4.6, c.over.yaw[q.i], q.y, 5.5); }
       const put = (geo, x, yy) => solid.push([geo.translate(x, yy, 0).applyMatrix4(at({ x: p.x, y: 0, z: p.z }, T.yaw[i])), concrete]);
       put(new THREE.BoxGeometry(W, .8, 1.5), 0, y - .35); for (const x of tall ? [-W * .27, W * .27] : [-W * .32, 0, W * .32]) { block(p.x + cos(T.yaw[i]) * x, p.z - sin(T.yaw[i]) * x, tall ? 1.1 : .5); put(new THREE.CylinderGeometry(tall ? .72 : .42, tall ? .92 : .42, h, 18), x, g + h / 2); put(new THREE.CylinderGeometry(tall ? 1.7 : .8, tall ? 2.0 : 1.0, 1.6, 18), x, g + 1.6); } if (tall && h > 9) put(new THREE.BoxGeometry(W * .54, .7, .9), 0, y - h * .45); }
     /* Kenar ayakları: dolgunun bittiği yerde tabliyeyi taşıyan duvar */
