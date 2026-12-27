@@ -8,7 +8,8 @@ export const fmt = t => { const m = floor(t / 60), s = t - m * 60; return m + ':
 const orDash = t => t ? fmt(t) : '–';
 export const fmtDelta = d => (d < 0 ? '−' : '+') + abs(d).toFixed(2);
 
-export function createHud(car, lap) {
+/** @param lit () => farlar açık mı */
+export function createHud(car, lap, lit = () => false) {
   const shown = {}, set = (id, v, cls) => { if (shown[id] !== v) { shown[id] = v; $(id).textContent = v; } if (cls !== undefined && shown[id + '.c'] !== cls) { shown[id + '.c'] = cls; $(id).className = cls; } };   // DOM'a yalnızca değişince yaz
   const radar = createRadar($('map'));
   let dial = 8000, warn = 7100, msgT = 0, msgKey = '', hudT = 0, deltaT = 0;
@@ -46,7 +47,7 @@ export function createHud(car, lap) {
       if (me) { if ((hudT += dt) < .033) return; const step = hudT; hudT = 0; set('goal', radar.target ? `Hedef ${kmText(hypot(radar.target.x - me.x, radar.target.z - me.z))}` : ''); radar.draw(car, lap.next, step, me); return; }
       const arc = $('arc').style; arc.strokeDasharray = `${clamp(car.rpm / dial * 100, 0, 100)} 200`; arc.stroke = car.rpm > warn ? '#ff5b45' : '#fff';
       if ((hudT += dt) < .033) return; const step = hudT; hudT = 0;
-      set('spd', String(Math.round(abs(car.vf) * 3.6))); set('gear', car.gear < 0 ? 'R' : car.speed < .4 && car.thr < .05 ? 'N' : String(car.gear)); set('rpm', Math.round(car.rpm / 50) * 50 + ' d/dk');
+      set('spd', String(Math.round(abs(car.vf) * 3.6))); set('gear', car.engine === 'off' ? '–' : car.gear < 0 ? 'R' : !car.gear || !car.manual && car.speed < .4 && car.thr < .05 ? 'N' : String(car.gear)); set('box', `${car.engine === 'off' ? 'Motor kapalı' : car.manual ? 'Vitesli' : 'Otomatik'}${lit() ? ', far açık' : ''}`); set('rpm', Math.round(car.rpm / 50) * 50 + ' d/dk');
       const rec = lap.record, cur = lap.sector; set('tNow', fmt(lap.time)); set('tLap', lap.lap ? String(lap.lap) : '–'); set('tLast', orDash(lap.last)); set('tBest', orDash(rec.lap)); set('tIdeal', orDash(lap.ideal));
       for (let i = 0; i < SECTORS; i++) { // sürmekte olan sektör canlı sayar, bitenler sonucuna göre renklenir
         const r = lap.results[i]; if (i === cur) set(`s${i}t`, fmt(lap.time - lap.splits[i * CP_PER_SECTOR]), 'live'); else set(`s${i}t`, r ? fmt(r.time) : '–', !r ? '' : r.record ? 'record' : r.delta === null ? '' : 'slower');

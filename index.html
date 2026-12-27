@@ -54,7 +54,8 @@
       <text id="spd" x="116" y="128" font-size="66" font-weight="600">0</text>
       <text x="116" y="149" font-size="15" fill-opacity=".8">km/h</text>
       <text id="gear" x="116" y="66" font-size="26" font-weight="700">N</text>
-      <text id="rpm" x="116" y="184" font-size="14" fill-opacity=".8">0 d/dk</text>
+      <text id="rpm" x="116" y="180" font-size="14" fill-opacity=".8">0 d/dk</text>
+      <text id="box" x="116" y="204" font-size="14" fill-opacity=".8"></text>
     </svg>
   </div>
   <div id="prompt"></div>
@@ -108,6 +109,7 @@
         </div>
         <div id="tabTune" role="tabpanel" hidden>
           <h2>Sürüş modu</h2><div id="modes" role="radiogroup" aria-label="Sürüş modu"></div><p id="modeNote"></p>
+          <h2>Vites</h2><div id="boxes" role="radiogroup" aria-label="Vites"></div><p id="boxNote"></p>
           <h2><label for="ride">Süspansiyon yüksekliği</label> <span id="rideVal"></span></h2><input id="ride" type="range" min="-40" max="50" step="5" value="0">
         </div>
         <button id="next" class="btn main" type="button">İleri: Mod Seç <span aria-hidden="true">→</span></button>
@@ -152,7 +154,7 @@
   <h2>Grafik kalitesi <span id="gfxName"></span></h2><div id="gfx" role="radiogroup" aria-label="Grafik kalitesi"></div><p id="gfxNote" class="warn" hidden>Tarayıcı ekran kartını kullanmıyor. Chrome Ayarları, Sistem bölümünden grafik hızlandırmayı aç.</p>
   <label class="check">Ses <input id="sound" type="checkbox" checked></label>
   <div id="keys">
-    <section><h2>Sürüş</h2><dl><div><dt>WASD / Oklar</dt><dd>Sür</dd></div><div><dt>Space</dt><dd>El freni</dd></div><div><dt>1 2 3</dt><dd>Sürüş modu</dd></div><div><dt>R</dt><dd>Yola dön</dd></div><div><dt>L</dt><dd>Farlar</dd></div><div><dt>C</dt><dd>Kamera</dd></div><div><dt>Sağ tık + sürükle</dt><dd>Çevrene bak</dd></div></dl></section>
+    <section><h2>Sürüş</h2><dl><div><dt>WASD / Oklar</dt><dd>Sür</dd></div><div><dt>Space</dt><dd>El freni</dd></div><div><dt>1 2 3</dt><dd>Sürüş modu</dd></div><div><dt>R</dt><dd>Yola dön</dd></div><div><dt>K</dt><dd>Motoru çalıştır, durdur</dd></div><div><dt>L</dt><dd>Farlar</dd></div><div><dt>B</dt><dd>Otomatik / vitesli</dd></div><div><dt>E / Q</dt><dd>Vites büyüt / küçült</dd></div><div><dt>C</dt><dd>Kamera</dd></div><div><dt>Sağ tık + sürükle</dt><dd>Çevrene bak</dd></div></dl></section>
     <section><h2>Genel</h2><dl><div><dt>G / Esc</dt><dd>Garaj, duraklat</dd></div><div><dt>M</dt><dd>Harita</dd></div><div><dt>N</dt><dd>Radar / tüm yollar</dd></div><div><dt>V</dt><dd>Ses</dd></div><div><dt>H</dt><dd>Hava *</dd></div><div><dt>T</dt><dd>Saat *</dd></div><div><dt>P</dt><dd>Boya rengi *</dd></div></dl></section>
     <section><h2>Yaya</h2><dl><div><dt>F</dt><dd>İn, bin *</dd></div><div><dt>WASD</dt><dd>Yürü</dd></div><div><dt>Shift</dt><dd>Koş</dd></div><div><dt>Space</dt><dd>Zıpla</dd></div><div><dt>Fare</dt><dd>Bak</dd></div></dl></section>
   </div><p>* Yarışta kapalıdır.</p>

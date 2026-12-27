@@ -41,6 +41,7 @@ export class Car {
     this.wheels = [1, 1, 0, 0].map(front =>
       ({ x: 0, f: 0, front: front > 0, water: 0, w: 0, spin: 0, slide: 0, rho: 0, kappa: 0, px: 0, pz: 0, py: 0, surf: 0, q: {} }));
     this.q = {}; this.cq = {}; this.hint = -1; this.torque = [0, 0, 0, 0];
+    this.engine = 'on'; this.manual = false; this.ignT = 0;                                    // engine: on | crank (marş) | off; manual: vitesi sürücü değiştirir
     this.rideHeight = 0; this.setCar(F40);
     this.reset(START_S - 40);
   }
@@ -56,7 +57,7 @@ export class Car {
     this.x = road.px[i] - road.tz[i] * side; this.z = road.pz[i] + road.tx[i] * side; this.yaw = road.yaw[i] + (dir < 0 ? PI : 0); this.y = road.py[i] + road.bank[i] * side;
     this.vx = this.vz = this.yawRate = this.vf = this.vr = this.speed = 0;
     this.steerIn = this.steer = this.thr = this.brk = this.hbTime = 0;
-    this.gear = 1; this.rpm = this.P.idle; this.shiftT = 0; this.diffT = 0; this.braking = false; this.handbrake = false;
+    this.gear = 1; this.rpm = this.engine === 'on' ? this.P.idle : 0; this.shiftT = this.cut = this.flare = 0; this.diffT = 0; this.braking = false; this.handbrake = false;
     this.af = this.ar = 0;                                    // anlık ivme (öne / sağa)
     this.sf = this.sfV = this.sr = this.srV = 0;              // süspansiyonun gecikmeli takip ettiği ivme
     this.gp = this.gr = 0; this.hit = 0; this.rough = 0; this.contact = false;
@@ -69,29 +70,58 @@ export class Car {
   }
   savePrev() { this.prev = { x: this.x, y: this.y, z: this.z, yaw: this.yaw, gp: this.gp, gr: this.gr, sf: this.sf, sr: this.sr, heave: this.heave }; }
 
+  /** Kontak: çalışan motoru durdurur, duranı marşla çalıştırır. */
+  toggleEngine() { if (this.engine === 'off') { this.engine = 'crank'; this.ignT = .75; } else this.engine = 'off'; return this.engine; }
+  /** Motoru marşsız, hemen çalışır duruma getirir (sürüş ve yarış başlangıcı). */
+  ready() { if (this.engine !== 'on') { this.engine = 'on'; this.rpm = this.P.idle; } }
+  /** Elle vites: d = 1 büyütür, −1 küçültür; sıra R, N, 1, 2… Dönüş: boş ya da değişmeme nedeni ('top', 'low', 'rev': devir sınırı aşılır, 'stop': önce durmalı). */
+  shift(d) {
+    const P = this.P, n = P.gears.length, g = this.gear, v = this.vf, rpmAt = k => abs(v) / P.R * P.gears[k - 1] * P.final * 60 / (2 * PI);
+    if (d > 0) {
+      if (g >= n) return 'top'; if (g === 0 && v < -2) return 'stop';
+      let k = g + 1; if (g === 0) while (k < n && rpmAt(k) > P.redline) k++;                 // boşta hızlanmışsa hıza uyan vites girer
+      this.gear = k;
+    } else {
+      if (g < 0) return 'low'; if (g === 1 && v > 3 || g === 0 && v > 1) return 'stop'; if (g > 1 && rpmAt(g - 1) > P.redline) return 'rev';
+      this.gear = g - 1;
+    }
+    this.shiftT = P.shift[d > 0 ? 0 : 1]; return '';
+  }
+
   /** Vites mantığı: devir eşiklerine göre otomatik; dururken S geri vitese, W ileri vitese alır.
       Gazla tırmanırken vites geç büyür, erken küçülür; gaz kesikken yokuş aşağı düşük vites tutulur ve motor freni hissedilir. */
   gearbox(dt, inp, wheelW) {
     const P = this.P;
-    if (this.gear > 0 && inp.down > .1 && inp.up < .1 && this.vf < .6) this.gear = -1;
+    if (this.engine === 'crank' && (this.ignT -= dt) <= 0) { this.engine = 'on'; this.flare = 1; }
+    if (this.engine !== 'on') {                                                                // motor kapalı: aktarma boşta, araba yuvarlanır
+      const crank = this.engine === 'crank'; this.rpm = damp(this.rpm, crank ? 230 + 60 * sin(this.ignT * 70) : 0, crank ? 14 : 3.5, dt); this.shiftT = 0; this.strain = damp(this.strain, 0, 5, dt); this.load = 0; return 0; }
+    this.flare = max(0, this.flare - dt * 2);                                                  // ilk çalışmada devir kısa süre yükselir
+    if (this.manual) this.cut = max(0, this.cut - dt); else { this.cut = 0; if (this.gear === 0) this.gear = 1; }
+    if (this.manual) { /* vitesi shift() değiştirir */ }
+    else if (this.gear > 0 && inp.down > .1 && inp.up < .1 && this.vf < .6) this.gear = -1;
     else if (this.gear < 0 && inp.up > .1 && this.vf > -.6) this.gear = 1;
     this.shiftT = max(0, this.shiftT - dt);
     const M = this.mode, grade = sin(this.gp), climb = smooth(.025, .10, grade) * smooth(.3, .8, this.thr), hold = smooth(-.02, -.08, grade) * smooth(.3, .05, this.thr);
     const upAt = lerp(M.shiftUp, max(M.shiftUp, P.upClimb), climb), downAt = this.thr > .5 ? lerp(...P.downGas, climb) : lerp(...P.downLift, hold);
     const toRpm = r => abs(wheelW) * r * P.final * 60 / (2 * PI);
-    if (this.gear > 0 && !this.shiftT) {
+    if (this.gear > 0 && !this.shiftT && !this.manual) {
       const g = this.gear, rpm = toRpm(P.gears[g - 1]), road = abs(this.vf) / P.R * P.gears[g - 1] * P.final * 60 / (2 * PI);
       // Yukarı vites yol hızına da bakar: yalnızca patinajla vites büyümesin
       if (rpm > upAt && road > upAt * lerp(.72, .86, climb) && g < P.gears.length) { this.gear++; this.shiftT = P.shift[0]; }
       else if (g > 1 && toRpm(P.gears[g - 2]) < downAt) { this.gear--; this.shiftT = P.shift[1]; }
     }
+    if (this.gear === 0) {                                                                     // boş vites: motor yüksüz devirlenir, sınırda gaz kesilir
+      if (this.rpm > P.redline) this.cut = .07;
+      const goal = this.cut ? P.redline - 900 : P.idle * (1 + this.flare * .9) + this.thr * (P.maxRpm * 1.08 - P.idle);
+      this.rpm = damp(this.rpm, goal, goal > this.rpm ? 4.5 : this.cut ? 9 : 2.4, dt); this.strain = damp(this.strain, 0, 5, dt); this.load = this.thr * .55; return 0; }
     const ratio = this.gear > 0 ? P.gears[this.gear - 1] : P.rev, coupled = toRpm(ratio);
-    const launch = P.idle + this.thr * 2500;                  // kalkışta kavrama kaydırma devri
-    this.rpm = damp(this.rpm, min(max(coupled, launch), P.maxRpm), 22, dt);
+    if (this.manual && coupled > P.redline) this.cut = .07;                                     // elle sürüşte devir kesici
+    const launch = P.idle * (1 + this.flare * .9) + this.thr * 2500;                  // kalkışta kavrama kaydırma devri
+    this.rpm = damp(this.rpm, min(max(coupled, launch), P.maxRpm) - (this.cut ? 350 : 0), this.flare ? 9 : 22, dt);
     this.strain = damp(this.strain, this.thr * clamp(grade * 8, 0, 1), 5, dt); this.load = this.thr * (1 + this.strain * .35);          // motorun yükü: gaz + yokuşun direnci (ses buna göre değişir)
     let T = 0, drag = 0;
     if (!this.shiftT) {
-      T = coupled > P.redline ? 0 : P.torque(max(coupled, launch)) * this.thr * this.mode.power;
+      T = coupled > P.redline || this.cut ? 0 : P.torque(max(coupled, launch)) * this.thr * this.mode.power;
       if (coupled > 1300) drag = (1 - this.thr) * (22 + coupled * .011) * sign(wheelW);   // motor freni: tekerin dönüşüne karşı
     }
     return (T * (this.gear > 0 ? 1 : -1) - drag) * ratio * P.final * .9;
@@ -103,12 +133,13 @@ export class Car {
     const v = hypot(vf, vr); this.vf = vf; this.vr = vr; this.speed = v;
 
     /* --- Pedallar ve direksiyon --- */
-    const fwd = this.gear > 0, gas = fwd ? inp.up : inp.down, stop = fwd ? inp.down : inp.up;
+    // Otomatikte geri viteste pedallar yer değiştirir; elle sürüşte ve motor kapalıyken W hep gaz, S hep frendir
+    const run = this.engine === 'on', direct = this.manual || !run, fwd = this.gear > 0, gas = !run ? 0 : direct || fwd ? inp.up : inp.down, stop = direct || fwd ? inp.down : inp.up;
     this.thr = approach(this.thr, gas, dt * (gas > this.thr ? M.throttleRate : 9));
     this.brk = approach(this.brk, stop, dt * 8);
     this.handbrake = inp.hb > 0;
     this.hbTime = this.handbrake ? 1.1 : max(0, this.hbTime - dt);              // bırakınca ESP yavaşça geri gelir
-    this.braking = stop > .05 || !fwd && inp.down > .05 || this.handbrake && !inp.park;             // park freni stop lambasını yakmaz
+    this.braking = stop > .05 || !direct && !fwd && inp.down > .05 || this.handbrake && !inp.park;             // park freni stop lambasını yakmaz
     const rate = abs(inp.steer) > .01 && inp.steer * this.steerIn >= 0 ? lerp(4.2, 2.6, smooth(5, 50, v)) : 6;
     this.steerIn = approach(this.steerIn, inp.steer, dt * rate);
     // En fazla direksiyon açısı, ön lastiğin tepe kayma açısına göre hızla daralır

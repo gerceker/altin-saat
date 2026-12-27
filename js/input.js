@@ -1,5 +1,5 @@
 /* Klavye. e.code kullanılır; tuşlar klavye düzeninden (Q/F) bağımsız olarak aynı yerdedir. */
-const GAME_KEYS = /^(Arrow\w+|Space|Tab|Shift\w+|Key[WASDRCLMNPGVHTFE]|Equal|Minus|Numpad\w+|Digit[123])$/;
+const GAME_KEYS = /^(Arrow\w+|Space|Tab|Shift\w+|Key[WASDRCLMNPGVHTFEQBK]|Equal|Minus|Numpad\w+|Digit[123])$/;
 
 /** @param onPress (code) => void — tek basışlık komutlar; @param isDriving sürüş sırasında mı */
 export function createInput(onPress, isDriving) {

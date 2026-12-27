@@ -97,15 +97,16 @@ export class GameAudio {
 
     const voice = s.spec?.voice || 'v8', rot = voice === 'rotary' ? 1 : 0; if (voice !== this.voice) { this.voice = voice; const [on, off] = this.waves[voice]; [on, on, off].forEach((w, i) => this.oscs[i].setPeriodicWave(w)); }
     if (this.rival && (this.rival.voice || 'v8') !== this.rVoice) { this.rVoice = this.rival.voice; this.rOsc.setPeriodicWave(this.waves[this.rVoice][0]); }
+    const live = (s.engine || 'on') === 'on' ? 1 : smooth(250, 900, s.rpm);                       // kontak kapanınca devirle birlikte söner
     const load = s.shiftT > 0 ? .12 : s.load ?? s.thr, strain = s.strain || 0, over = (1 - s.thr) * smooth(2400, 6000, s.rpm) * smooth(3, 12, s.vf), rev = clamp(s.rpm / (s.P?.redline || 7600), 0, 1.1), f = s.rpm / 120;
     for (const o of this.oscs) set(o.frequency, f, .018);
     set(this.onLoad.gain, .15 + load * .85); set(this.offLoad.gain, .75 - min(load, 1) * .55 + over * .30);                      // over: gaz kesik, motor freni yapıyor
     set(this.body.gain, 7 - rot * 3 + strain * 5, .08); set(this.body.frequency, 120 + rot * 95 - strain * 26, .08);                                                // yokuşta zorlanan motor kalınlaşır
     set(this.engineLP.frequency, 320 + rev * 1700 + load * (700 + rev * 2600) + rot * (260 + rev * 1500));
-    set(this.engine.gain, (.13 + load * .15) * (.75 + rev * .45)); const real = this.sample(s, load, rev, over, set, t);
+    set(this.engine.gain, (.13 + load * .15) * (.75 + rev * .45) * live); const real = this.sample(s, load, rev, over, set, t);
     set(this.intake.b.frequency, rot ? 900 + rev * 3300 : clamp(f * 12, 120, 2400), rot ? .16 : .03); set(this.intake.g.gain, load * rev * (real ? .035 : rot ? .11 : .16), rot ? .12 : .03);                    // rotary'de turbo ıslığı: devri gecikmeyle izler
 
-    { const v = abs(s.vf), on = s.spec?.id === 'sf90' ? 1 : 0; for (const { o, m } of this.volts) set(o.frequency, (170 + v * 33) * m, .04); set(this.volt.gain, on * smooth(.5, 9, v) * (.010 + load * .026) * (1 - .55 * smooth(30, 75, v)), .05); }
+    { const v = abs(s.vf), on = s.spec?.id === 'sf90' ? live : 0; for (const { o, m } of this.volts) set(o.frequency, (170 + v * 33) * m, .04); set(this.volt.gain, on * smooth(.5, 9, v) * (.010 + load * .026) * (1 - .55 * smooth(30, 75, v)), .05); }
     const v = abs(s.vf); set(this.wind.g.gain, smooth(14, 80, v) * .55 + (ear ? .022 + .012 * Math.sin(t * .7) * Math.sin(t * .23) : 0)); set(this.wind.b.frequency, 300 + v * 11);
     set(this.road.b.frequency, 140 + v * 9); set(this.road.g.gain, smooth(2, 45, v) * .22);
 
@@ -152,6 +153,11 @@ export class GameAudio {
     else if (surf === 'water') { this.burst('bandpass', 950 * k, .8, .30 * v, .24, 0, .02); this.burst('highpass', 2600, .4, .06 * v, .30, .05, .04); }
     else { const deck = surf === 'bridge'; this.burst('bandpass', (deck ? 1150 : 1650) * k, .9, .15 * v, deck ? .10 : .065); this.knock((deck ? 128 : 112) * k, 62, (deck ? .22 : .14) * v, deck ? .15 : .08); if (deck) this.burst('bandpass', 800 * k, 1.2, .035 * v, .22, .06, .02); }
     if (wet > .3 && surf !== 'water') this.burst('bandpass', 2500 * k, .7, .07 * v * wet, .14, .01, .015);                                     // ıslak zeminde şıpırtı
+  }
+  /** Kontak. on: marş motorunun kesik kesik dönüşü (motor .75 sn sonra çalışır); değilse yalnızca anahtar sesi. */
+  ignition(on) {
+    if (!this.ctx || this.muted) return; this.burst('bandpass', 2700, 2.2, .10, .03); if (!on) return;
+    for (let i = 0; i < 7; i++) { const t = .06 + i * .098; this.knock(150, 92, .20, .09, t); this.burst('bandpass', 760 + i * 14, 2.4, .26, .085, t, .02); this.burst('bandpass', 1900, 3, .07, .07, t + .015, .015); }
   }
   /** Kapı: mandal, açılış, ardından kapanış. */
   door(entering) {
