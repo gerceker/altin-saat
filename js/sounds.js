@@ -11,14 +11,14 @@ export const LOOPS = {
   charger: [[750, 0.06, 1.82], [1100, 1.94, 3.68547], [1550, 3.80547, 5.19903], [2050, 5.31903, 6.72391], [2550, 6.84391, 8.25566], [3300, 8.37566, 9.83019], [4100, 9.95019, 11.41359], [5000, 11.53359, 12.97359]],
   viper: [[820, 0.06, 1.81609], [1400, 1.93609, 3.30753], [2150, 3.42753, 4.76706], [3200, 4.88706, 6.23706], [4500, 6.35706, 7.79706], [6200, 7.91706, 9.31062]],
   corvette: [[750, 0.06, 1.82], [1180, 1.94, 3.66881], [1900, 3.78881, 5.17828], [2800, 5.29828, 6.71256], [3700, 6.83256, 8.19472], [4600, 8.31472, 9.72341], [5700, 9.84341, 11.23287], [6900, 11.35287, 12.70941]],
-  modena: [[1060, 0.06, 1.75812], [1640, 1.87813, 3.34153], [2350, 3.46153, 4.84025], [2800, 4.96025, 6.37453], [4100, 6.49453, 7.89941], [5800, 8.01941, 9.447], [8200, 9.567, 10.97188]],
+  modena: [[1060, 0.06, 1.75812], [1640, 1.87813, 3.34153], [2350, 3.46153, 4.84025], [2800, 4.96025, 6.37453], [3700, 6.49453, 7.954], [4900, 8.074, 9.54337], [6400, 9.66338, 11.01337], [8300, 11.13337, 12.57916]],
   rx8: [[950, 0.06, 1.76525], [1500, 1.88525, 3.56525], [2300, 3.68525, 5.38091], [3300, 5.50091, 7.21], [4600, 7.33, 9.02566], [6400, 9.14566, 10.84253], [9000, 10.96253, 12.66253]],
   db11: [[660, 0.06, 1.69637], [1500, 1.81638, 3.25637], [2300, 3.37637, 4.78506], [3200, 4.90506, 6.25506], [4400, 6.37506, 7.84778], [5200, 7.96778, 9.35241], [6100, 9.47241, 10.88881]],
 };
 /** gain: arabalar arası denge; open, shut: gazda ve gaz kesikken tiz sınırı (Hz); turbo: ıslık ve basınç boşaltma şiddeti */
 export const TONE = {
   f40: { gain: 1, open: 13000, shut: 2600, turbo: 1 }, sf90: { gain: 1, open: 9000, shut: 2200, turbo: .55 }, rx7: { gain: 1, open: 11000, shut: 2400, turbo: 1.1 }, charger: { gain: 1, open: 9000, shut: 1500, turbo: 0 }, viper: { gain: 1, open: 8000, shut: 1700, turbo: 0 },
-  corvette: { gain: 1, open: 11000, shut: 2100, turbo: 0 }, modena: { gain: 1, open: 15000, shut: 3200, turbo: 0 }, rx8: { gain: 1, open: 13000, shut: 3000, turbo: 0 }, db11: { gain: 1, open: 10000, shut: 1900, turbo: .35 },
+  corvette: { gain: 1, open: 11000, shut: 2100, turbo: 0 }, modena: { gain: 1, open: 11000, shut: 2600, turbo: 0 }, rx8: { gain: 1, open: 13000, shut: 3000, turbo: 0 }, db11: { gain: 1, open: 10000, shut: 1900, turbo: .35 },
 };
 /** Garajda gösterilen kayıt atıfları. */
 export const SOUND_CREDIT = {
@@ -27,14 +27,14 @@ export const SOUND_CREDIT = {
   charger: { text: 'Motor sesi: “1969 Charger”, chandie (Freesound), CC0, “Dodge Charger, 1979”, YleArkisto (Freesound), CC BY 4.0; uyarlandı', url: 'https://freesound.org/s/652466/' },
   viper: { text: 'Motor sesi: “Lamborghini Huracán V10”, JaimeLopes (Freesound), CC BY 4.0; uyarlandı', url: 'https://freesound.org/s/564375/' },
   corvette: { text: 'Motor sesi: “Corvette C5”, Galarne (Freesound), CC0; uyarlandı', url: 'https://freesound.org/s/360451/' },
-  modena: { text: 'Motor sesi: “Ferrari 360 Spider”, PritzProductions (Freesound), CC0; uyarlandı', url: 'https://freesound.org/s/241083/' },
+  modena: { text: 'Motor sesi: “Ferrari 355 (motor bölmesi)”, enginemusic (Freesound), CC BY 3.0, “Ferrari 360 Spider”, PritzProductions (Freesound), CC0; uyarlandı', url: 'https://freesound.org/s/43484/' },
   db11: { text: 'Motor sesi: “Aston Martin DB9”, tall.alex (Freesound), CC BY 3.0; uyarlandı', url: 'https://freesound.org/s/73748/' },
 };
 
 const bank = new Map();                                              // araba → { raw: Promise<ArrayBuffer>, buf: AudioBuffer }
 /** Dosyayı indirir; ses motoru varsa çözer. Bitmediyse ya da olmadıysa oyun kendi ürettiği sesle sürer. */
 export function fetchSound(id, ctx = null) {
-  if (!LOOPS[id]) return Promise.resolve(null); let e = bank.get(id); if (!e) bank.set(id, e = { raw: fetch(`audio/${id}.wav`).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).catch(() => null), buf: null, job: null });
+  if (!LOOPS[id]) return Promise.resolve(null); let e = bank.get(id); if (!e) bank.set(id, e = { raw: fetch(`audio/${id}.wav`, { cache: 'no-cache' }).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).catch(() => null), buf: null, job: null });
   if (e.buf) return Promise.resolve(e.buf); if (!ctx) return e.raw;
   return e.job ||= e.raw.then(a => a && ctx.decodeAudioData(a)).then(b => e.buf = b || null).catch(() => null); }
 export const soundOf = id => bank.get(id)?.buf || null;
