@@ -7,7 +7,7 @@ import { abs, max, min, hypot, atan2, clamp, lerp, smooth, wrapPi, mod } from '.
     shape(s, uzunluk): yüksekliğe eklenen kasis (m); bank: [viraj katsayısı, en büyük enine eğim]; margin: asfalttan bariyere uzaklık; kerbs: virajlarda bordür */
 export function makeRoad(o) {
   const { ctrl, closed = false, hw = 6.5, blurXZ = 90, blurY = 900, shape = null, bank: [bankK, bankMax] = [2.4, .06], margin = 2.3, kerbs = false, narrow = 5 } = o;
-  const curve3 = new THREE.CatmullRomCurve3(ctrl.map(p => new THREE.Vector3(...p)), closed, 'centripetal'); curve3.arcLengthDivisions = 3000;
+  const curve3 = new THREE.CatmullRomCurve3(ctrl.map(p => new THREE.Vector3(...p)), closed, 'centripetal'); curve3.arcLengthDivisions = max(3000, ctrl.length * 40);
   const N = Math.round(curve3.getLength() / 2) + (closed ? 0 : 1), at = closed ? i => mod(i, N) : i => i < 0 ? 0 : i >= N ? N - 1 : i, P = curve3.getSpacedPoints(closed ? N : N - 1).slice(0, N);   // yaklaşık 2 m'de bir örnek
   /** [1 2 1]/4 yumuşatma; açık yolda uçlar yerinde kalır. */
   const blur = (arr, it, pin = false) => { for (let k = 0; k < it; k++) { const s = arr.slice(); for (let i = pin && !closed ? 1 : 0, n = pin && !closed ? N - 1 : N; i < n; i++) arr[i] = (s[at(i - 1)] + 2 * s[i] + s[at(i + 1)]) / 4; } return arr; };

@@ -131,7 +131,7 @@ export class GameAudio {
     const C = this.attach(), v = abs(s.vf), flutter = 1 + .16 * Math.sin(t * .83) * Math.sin(t * .31 + 1) + .09 * Math.sin(t * 2.3); set(this.wind.g.gain, smooth(14, 80, v) * .55 * flutter + (C ? 0 : 1) * (ear ? .022 + .012 * Math.sin(t * .7) * Math.sin(t * .23) : 0)); set(this.wind.b.frequency, 300 + v * 11);
     set(this.road.b.frequency, 140 + v * 9); set(this.road.g.gain, smooth(2, 45, v) * (C ? .07 : .22));
 
-    let slide = 0, loose = 0, many = 0; for (const w of s.wheels) if (w.surf === 2) loose++; else { slide = max(slide, w.slide); many += smooth(1.5, 6, w.slide) / 4; }
+    let slide = 0, loose = 0, many = 0; for (const w of s.wheels) if (w.surf >= 2) loose += w.surf === 2 ? 1 : .6; else { slide = max(slide, w.slide); many += smooth(1.5, 6, w.slide) / 4; }
     const sq = smooth(2, 8, slide), pitch = 560 + min(slide, 22) * 20;
     for (const { o, m } of this.squealOsc) set(o.frequency, pitch * m, .05); set(this.squealBP.frequency, pitch * 1.6, .05);
     set(this.squeal.gain, C ? 0 : sq * .42); set(this.scrub.g.gain, sq * (C ? .10 : .34));

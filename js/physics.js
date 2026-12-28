@@ -5,6 +5,7 @@ import { PI, sin, cos, abs, min, max, hypot, sqrt, atan2, exp, sign, floor, clam
 import { track, START_S } from './track.js';
 import { net } from './network.js';
 import { obstaclesAt, overlap } from './obstacles.js';
+import { dirtHeight } from './dirt.js';
 
 const G = 9.81;
 export const PHYS = {
@@ -39,7 +40,7 @@ export class Car {
     this.wet = 0;                                              // yoldaki su 0–1; yalnızca P.wet tanımlı araçların tutunmasını düşürür
     // Teker sırası: ön-sol, ön-sağ, arka-sol, arka-sağ (x = sağa, f = öne)
     this.wheels = [1, 1, 0, 0].map(front =>
-      ({ x: 0, f: 0, front: front > 0, water: 0, w: 0, spin: 0, slide: 0, rho: 0, kappa: 0, px: 0, pz: 0, py: 0, surf: 0, q: {} }));
+      ({ x: 0, f: 0, front: front > 0, water: 0, bump: 0, soil: 0, step: 0, dy: 0, w: 0, spin: 0, slide: 0, rho: 0, kappa: 0, px: 0, pz: 0, py: 0, surf: 0, q: {} }));
     this.q = {}; this.cq = {}; this.hint = -1; this.torque = [0, 0, 0, 0];
     this.engine = 'on'; this.manual = false; this.ignT = 0;                                    // engine: on | crank (marş) | off; manual: vitesi sürücü değiştirir
     this.rideHeight = 0; this.setCar(F40);
@@ -62,9 +63,10 @@ export class Car {
     this.sf = this.sfV = this.sr = this.srV = 0;              // süspansiyonun gecikmeli takip ettiği ivme
     this.gp = this.gr = 0; this.hit = 0; this.rough = 0; this.contact = false;
     this.n = { x: 0, y: 1, z: 0 }; this.up = 1;               // zemin normali (dünya) ve cos θ
+    this.body = [0, 0, 0]; this.bodyV = [0, 0, 0];             // toprak yolda gövdenin süspansiyonla sallanışı: yükseklik, baş-kıç, sağ-sol (m)
     this.heave = this.heaveV = 0; this.press = 1;             // gövdenin yola göre dikey oynaması; tekerleri yere bastıran ivme / g
     this.strain = this.load = 0; this.water = 0; this.bridge = false; this.thump = 0; this.panel = 0;
-    for (const w of this.wheels) w.w = w.slide = w.rho = w.kappa = w.water = 0;
+    for (const w of this.wheels) w.w = w.slide = w.rho = w.kappa = w.water = w.bump = w.soil = w.step = w.dy = 0;
     net.query(this.x, this.z, road.base + i, this.q); this.hint = this.q.h;
     this.ground(); this.ySprung = this.y; this.savePrev();
   }
@@ -156,9 +158,12 @@ export class Car {
     /* --- Aktarma: ön/arka tork payı ve arka diferansiyel moda bağlı --- */
     const W = this.wheels, rearW = (W[2].w + W[3].w) / 2, drive = this.gearbox(dt, inp, M.front * (W[0].w + W[1].w) / 2 + (1 - M.front) * rearW);
     const spin = max(abs(W[2].kappa), abs(W[3].kappa));
-    const tcs = M.tcsStraight && abs(beta) > .12 || this.hbTime > 0 || this.thr < .05 ? 1 : clamp(1 - (spin - M.tcs) * 4, .3, 1);    // çekiş kontrolü
-    const grab = M.tcsFront ? clamp(1 - (max(abs(W[0].kappa), abs(W[1].kappa)) - M.tcsFront) * 9, .06, 1) : 1;                                  // elektrikli ön aks kendi patinajını keser
-    const frontT = drive * M.front * tcs * grab, rearT = this.handbrake ? 0 : drive * (1 - M.front) * tcs;
+    const loose = (W[0].surf === 3) / 4 + (W[1].surf === 3) / 4 + (W[2].surf === 3) / 4 + (W[3].surf === 3) / 4;   // toprakta çekiş kontrolü patinaja daha çok izin verir
+    const launch0 = loose * smooth(9, 3, v) * this.thr * smooth(.45, .1, abs(this.steerIn));              // toprakta kalkış: tekerler boşa döner, yanal tutuş etkilenmez
+    const tcs = M.tcsStraight && abs(beta) > .12 || this.hbTime > 0 || this.thr < .05 ? 1 : clamp(1 - (spin - M.tcs - .08 * loose - .85 * launch0) * 4, .3, 1);    // çekiş kontrolü
+    const grab = M.tcsFront ? clamp(1 - (max(abs(W[0].kappa), abs(W[1].kappa)) - M.tcsFront - .06 * loose - .85 * launch0) * 9, .06, 1) : 1;                                  // elektrikli ön aks kendi patinajını keser
+    const bog = 1 - .9 * loose * smooth(17, 27, v) * (this.gear > 0 && this.thr > .05 ? 1 : 0);      // bozuk toprak yol hızlanmaya izin vermez: 90 km/sa dolayında tıkanır
+    const frontT = drive * M.front * tcs * grab * bog, rearT = this.handbrake ? 0 : drive * (1 - M.front) * tcs * bog;
     // Sınırlı kaymalı diferansiyel: hızlı dönen arka tekerden yavaşa tork aktarır; açık diferansiyelde sınır sıfırdır
     const lockMax = this.handbrake ? 0 : M.diffPreload + M.diffLock * abs(rearT);
     this.diffT = clamp((W[3].w - W[2].w) * 110, -lockMax, lockMax);
@@ -167,13 +172,18 @@ export class Car {
     let Ff = 0, Fr = 0, Mz = 0, rough = 0;
     for (let i = 0; i < 4; i++) {
       const w = W[i], st = w.front ? this.steer : 0, ss = sin(st), sc = cos(st);
-      // Zemin: 0 asfalt, 1 bordür, 2 çim/toprak
+      // Zemin: 0 asfalt, 1 bordür, 2 çim/toprak arazi, 3 toprak köy yolu
       w.px = this.x + cs * w.x - sn * w.f; w.pz = this.z - sn * w.x - cs * w.f;
       net.query(w.px, w.pz, this.hint, w.q); w.py = w.q.y;
       const over = abs(w.q.lat) - w.q.edge; w.water = over < 3 && w.q.water ? clamp(w.q.water - w.py, 0, .3) : 0;
-      w.surf = over < 0 ? 0 : over < .95 && w.q.kerb ? 1 : 2;
-      const grip = (w.surf === 2 ? .62 : w.surf === 1 ? .96 : 1) * (1 - w.water);
-      rough += w.surf === 2 ? .25 : w.surf === 1 ? .16 : 0;
+      w.surf = w.q.road.village && abs(w.q.lat) < w.q.road.hw * 1.1 ? 3 : over < 0 ? 0 : over < .95 && w.q.kerb ? 1 : 2;
+      /* toprak yolun gerçek tümsek ve çukurları: tekerleğin bastığı yükseklik değişir, gövde de onunla */
+      const was = w.soil, soil = w.surf === 3 ? dirtHeight(w.px, w.pz, w.q.s, w.q.lat / w.q.road.hw, w.q.road.length) : 0; /* kaldırım basamağı: teker yarıçapı kadar yolda tırmanılır (yavaşta daha uzun sürer), gövde de yayla yükselir */
+      const lift = w.q.lift || 0, ride = this.tyreLift(w, st, lift); w.step += (ride - w.step) * min(1, dt * (5 + v * 1.6)); w.soil += (soil - w.soil) * min(1, dt * 30); w.bump = w.soil + w.step; w.py += w.bump - lift;
+      if (w.soil < -.05 && was >= -.05 && v > 3) this.thump = max(this.thump, min(.7, .15 + v * .022));                  // çukura düşme
+      // toprak yolda tutuş düşük ve yer yer değişir (çamur lekeleri)
+      const grip = (w.surf === 2 ? .62 : w.surf === 3 ? .9 - (w.front ? .22 : .3) * smooth(12, 24, v) + .04 * sin(w.px * .53) * sin(w.pz * .71) : w.surf === 1 ? .96 : 1) * (1 - w.water);   // toprak: hızlandıkça kayar
+      rough += w.surf === 2 ? .25 : w.surf === 1 ? .16 : 0;          // toprak yolda yapay titreme yok: sarsan tümseklerin kendisi
 
       const share = w.front ? .56 : .44, load = max(80, (w.front ? axleF : axleR) / 2 - sign(w.x) * dLat * share);
       const mu = (w.front ? M.muF : M.muR) * (P.wet ? 1 - this.wet * P.wet[w.front ? 0 : 1] : 1) * clamp(1 - P.loadSens * (load / 3400 - 1), .7, 1.12);   // yük arttıkça katsayı düşer: yük transferi toplam tutunmayı azaltır
@@ -185,7 +195,7 @@ export class Car {
       const kappa = (w.w * P.R - vl) / den, alpha = atan2(vs, den);
       const kn = kappa / P.kPeak, an = alpha / M.aPeak, rho = max(hypot(kn, an), 1e-6);
       const F = D * tyreCurve(rho, M.C, this.tanPeak);                                             // birleşik kayma: tek sürtünme elipsi
-      const Fx = F * kn / rho, latCut = !w.front && this.handbrake ? .72 : 1, Fy = -F * an / rho * latCut;
+      const Fx = F * kn / rho * (w.surf === 3 && torque[i] > 0 ? 1 - (M.front ? .52 : .2) * launch0 : 1), latCut = !w.front && this.handbrake ? .72 : 1, Fy = -F * an / rho * latCut;
 
       // Teker dönüşü: lastik kuvveti çok sert olduğundan yarı-örtük (implicit) çözülür
       const T = torque[i];
@@ -198,7 +208,7 @@ export class Car {
       w.w = nw; w.kappa = kappa; w.rho = rho;
       w.slide = rho > 1.25 ? hypot(w.w * P.R - vl, vs) : 0;                      // iz ve duman için kayma hızı
 
-      const wr = Fy * sc - Fx * ss, wf = Fx * sc + Fy * ss - (w.surf === 2 ? load * .07 * clamp(pf, -1, 1) : 0) - w.water * 22 * pf * min(abs(pf), 26);           // su, tekeri hızın karesiyle tutar
+      const wr = Fy * sc - Fx * ss, wf = Fx * sc + Fy * ss - (w.surf >= 2 ? load * (w.surf === 2 ? .07 : .025 + .34 * smooth(25, 42, abs(pf))) * clamp(pf, -1, 1) : 0) - w.water * 22 * pf * min(abs(pf), 26);           // su, tekeri hızın karesiyle tutar
       Fr += wr; Ff += wf; Mz += w.x * wf - w.f * wr;
     }
 
@@ -220,6 +230,9 @@ export class Car {
     if (v < .25 && this.thr < .02 && (abs(slopeF) < P.m * .3 || this.brk > .3 || this.handbrake)) { const k = inp.park ? 0 : exp(-12 * dt); this.vx *= k; this.vz *= k; this.yawRate *= k; }   // düzlükte ya da frende park halinde titremesin; yokuşta fren yoksa araç kayar
     this.x += this.vx * dt; this.z += this.vz * dt; this.yaw += this.yawRate * dt;
     this.collide(dt);
+    /* gövde tümsekleri aynen kopyalamaz: ~1,5 Hz'lik sönümlü yayla izler, hızlı tırtıklar tekerlekte kalır */
+    { const [d0, d1, d2, d3] = W.map(w => w.bump), goal = [(d0 + d1 + d2 + d3) / 4, (d0 + d1 - d2 - d3) / 2, (d1 + d3 - d0 - d2) / 2];
+      for (let k = 0; k < 3; k++) { this.bodyV[k] += ((goal[k] - this.body[k]) * 90 - this.bodyV[k] * 14) * dt; this.body[k] += this.bodyV[k] * dt; } }
 
     /* --- Süspansiyon: ikinci dereceden yay-sönüm; hem yükleri hem gövde yatmasını sürer. Girdi ivmeölçerin göreceğidir: ivme + yerçekiminin o eksendeki payı --- */
     const wn = M.susp, z2 = 2 * M.damp * wn;
@@ -236,11 +249,26 @@ export class Car {
     for (const w of W) w.spin = mod(w.spin + w.w * dt, 2 * PI);
   }
 
+  /** Kaldırımda lastiğin oturduğu yükseklik: tek temas noktası değil, lastiğin eni ve yuvarlaklığı. Basamağa yaklaşan teker üstüne biner, içine girmez. */
+  tyreLift(w, st, lift) {
+    const q = w.q, l = abs(q.lat);
+    if (abs(l - q.road.hw) > 1.2 && abs(l - q.off) > 1.2) return lift;                  // bordür çizgisinden uzakta tek nokta yeter
+    const R = this.P.R, sn = sin(this.yaw + st), cs = cos(this.yaw + st);
+    for (const [fwd, side] of [[0, -.115], [0, .115], [.15, -.1], [.15, .1], [-.15, -.1], [-.15, .1], [.26, 0], [-.26, 0]]) {
+      net.query(w.px - sn * fwd + cs * side, w.pz - cs * fwd - sn * side, this.hint, this.cq);
+      lift = max(lift, this.cq.lift - (R - sqrt(R * R - fwd * fwd)));
+    }
+    return lift;
+  }
+
   /** Yüzeye oturt: aks ve yan yüksekliklerinden zemin normalini bul; yunuslama ve yatma doğrudan bu normalden gelir. */
   ground() {
     const sn = sin(this.yaw), cs = cos(this.yaw), q = this.cq, { a: A, b: B } = this.P;
-    const hAt = (x, f) => net.query(this.x + cs * x - sn * f, this.z - sn * x - cs * f, this.hint, q).y;
-    const f = hAt(0, A), r = hAt(0, -B), a = hAt(-.8, 0), b = hAt(.8, 0);
+    const hAt = (x, f) => { net.query(this.x + cs * x - sn * f, this.z - sn * x - cs * f, this.hint, q); return q.y - q.lift; };      // kaldırım payı tekerlerden, süzülerek gelir
+    /* teker sırası: ön-sol, ön-sağ, arka-sol, arka-sağ */
+    const [mean, tip, lean] = this.body;
+    this.wheels.forEach((w, i) => { w.dy = clamp(w.bump - mean - (i < 2 ? tip : -tip) / 2 - (i & 1 ? lean : -lean) / 2, -.07, .07); });      // gövde düzleminin uymadığı pay süspansiyonda
+    const f = hAt(0, A) + mean + tip / 2, r = hAt(0, -B) + mean - tip / 2, a = hAt(-.8, 0) + mean - lean / 2, b = hAt(.8, 0) + mean + lean / 2;
     this.y = lerp(r, f, B / (A + B)); 
     const nx = -(b - a) / 1.6, nz = (f - r) / (A + B), l = 1 / sqrt(nx * nx + nz * nz + 1), n = this.n; this.up = l;                                       // gövde eksenlerinde (sağ × ileri), sonra dünyaya
     n.x = (cs * nx + sn * nz) * l; n.y = l; n.z = (cs * nz - sn * nx) * l; this.gp = Math.atan(nz); this.gr = -Math.asin(nx * l);
@@ -252,19 +280,20 @@ export class Car {
     for (const [cx, cf] of this.corners) {
       const sn = sin(this.yaw), cs = cos(this.yaw), rx = cs * cx - sn * cf, rz = -sn * cx - cs * cf;
       net.query(this.x + rx, this.z + rz, this.hint, q);
-      const mid = q.road.median[q.i] && abs(q.lat) < .44, pen = mid ? .44 - abs(q.lat) : abs(q.lat) - (q.off - .12); if (pen <= 0) continue;
-      const sd = mid ? sign(q.lat) || 1 : -sign(q.lat), nx = -q.tz * sd, nz = q.tx * sd;                  // bariyerden yola bakan normal
+      const mid = q.road.median[q.i] && abs(q.lat) < .44, side = mid ? .44 - abs(q.lat) : abs(q.lat) - (q.off - .12), end = q.over - .8;          // end: çıkmaz sokağın sonu
+      let pen = side, nx, nz; if (end > 0 && end > side) { const sd = q.i < q.road.N / 2 ? 1 : -1; pen = end; nx = q.tx * sd; nz = q.tz * sd; }
+      else { if (side <= 0) continue; const sd = mid ? sign(q.lat) || 1 : -sign(q.lat); nx = -q.tz * sd; nz = q.tx * sd; }                  // bariyerden yola bakan normal
       this.x += nx * pen; this.z += nz * pen; this.contact = true;
       const pvx = this.vx + this.yawRate * rz, pvz = this.vz - this.yawRate * rx, vn = pvx * nx + pvz * nz;
       if (vn < 0) {
         const rn = rz * nx - rx * nz, j = -1.18 * vn / (1 / P.m + rn * rn / P.Iz);
-        const vt = pvx * q.tx + pvz * q.tz, jt = clamp(-vt * P.m * .3, -.09 * j, .09 * j);
-        this.vx += (nx * j + q.tx * jt) / P.m; this.vz += (nz * j + q.tz * jt) / P.m;
+        const wx = -nz, wz = nx, vt = pvx * wx + pvz * wz, jt = clamp(-vt * P.m * .3, -.09 * j, .09 * j);
+        this.vx += (nx * j + wx * jt) / P.m; this.vz += (nz * j + wz * jt) / P.m;
         this.yawRate += rn * j / P.Iz * .55;                                    // savrulmayı yumuşat
         this.hit = max(this.hit, -vn);
       }
       // Burun duvardayken aracı yavaşça yol yönüne çevir
-      if (cf > 0 && this.speed > 1) {
+      if (cf > 0 && this.speed > 1 && !(end > 0 && end >= pen)) {
         const along = atan2(-q.tx, -q.tz); let d = wrapPi(along - this.yaw); if (abs(d) > PI / 2) d = wrapPi(d + PI);
         this.yawRate += clamp(d * 4 - this.yawRate, -2, 2) * 5 * dt;
       }

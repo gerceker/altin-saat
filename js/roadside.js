@@ -1,21 +1,36 @@
 /* Bütün yolların yüzeyi, banketi, bordür, bariyer, başlangıç takı ve kontrol noktası bayrakları. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PI, abs, max, min, exp, clamp, lerp, smooth, fbm } from './utils.js';
+import { PI, abs, max, min, exp, clamp, lerp, smooth, fbm, mod } from './utils.js';
 import { track, START_S, checkpoints } from './track.js';
 import { net, roads } from './network.js';
 import { chunked, pieces } from './chunks.js';
 import { scatter } from './scenery.js';
 import { ribbon } from './ribbon.js';
+import { buildSidewalks, curbed as kerbAt } from './sidewalks.js';
+import { buildVerges } from './verge.js';
+import { corners } from './corners.js';
 import { walled } from './bridges.js';
 import { solid } from './solids.js';
 import { scene, addMesh, keepDry, reactive } from './scene.js';
 import { obstacle } from './obstacles.js';
 import { DETAIL_LAYER } from './reflections.js';
 import { makeCanvas, asTexture, rnd, textCanvas, grain, weather } from './textures.js';
-import { edgeWobble } from './details.js';
 import { groundColor } from './terrain.js';
 import { wetRoad, bindRoad } from './wetroad.js';
+
+/** Şeritlerin üçgenlerini 340 m'lik bölgelere göre yeniden gruplar. */
+function byCell(list) {
+  const cells = new Map();
+  for (const g of list) { const I = g.index.array, A = g.attributes, seen = new Map();
+    for (let t = 0; t < I.length; t += 3) { const k = Math.floor(A.position.getX(I[t]) / 340) + ',' + Math.floor(A.position.getZ(I[t]) / 340); let c = cells.get(k); if (!c) cells.set(k, c = { data: Object.fromEntries(Object.keys(A).map(n => [n, []])), size: Object.fromEntries(Object.keys(A).map(n => [n, A[n].itemSize])), idx: [], n: 0 });
+      let map = seen.get(k); if (!map) seen.set(k, map = new Map());
+      for (let e = 0; e < 3; e++) { const v = I[t + e]; let w = map.get(v); if (w === undefined) { map.set(v, w = c.n++); for (const n in A) for (let q = 0; q < A[n].itemSize; q++) c.data[n].push(A[n].array[v * A[n].itemSize + q]); } c.idx.push(w); } } }
+  return [...cells.values()].map(c => { const g = new THREE.BufferGeometry(); for (const n in c.data) g.setAttribute(n, new THREE.Float32BufferAttribute(c.data[n], c.size[n])); g.setIndex(c.idx); g.computeBoundingSphere(); return g; });
+}
+
+/** Asfalt kenarı cetvelle çizilmiş gibi durmaz. */
+const edgeWobble = (i, sd) => (fbm(i * .37 + sd * 40, 3.1, 3) - .5) * .34;
 
 /** Gölgelendiricide çizilen yol çizgileri: kenarları her uzaklıkta keskin. m: yol boyunca metre. */
 const PAINT = /* glsl */`
@@ -26,7 +41,7 @@ const PAINT = /* glsl */`
     float zebra = bar(cr, 8.1, 1.25, am) * dash(x + 50.25, 1.0, .5, ax) * step(a, 4.62), stop = bar(cr, 10.35, .20, am) * step(.12, x * dir) * step(a, 4.7), mid = bar(x, 0., .06, ax) * smoothstep(11.3, 11.4, cr) * max(step(cr, 24.), dash(m, 6., 3., fwidth(m)));
     float side = bar(a, 4.72, .05, ax) * smoothstep(13., 13.1, cr); return max(max(zebra, stop), max(mid, side)); }
   /* Otoyol: iki yanda kesintisiz çizgi, şerit arasında kesik; uçlarda tek şeride iner */
-  float highPaint(float x, float m, float k){ float a = abs(x), ax = fwidth(x) * .7 + .003, am = fwidth(m); float inn = bar(a, mix(1.2, .10, smoothstep(.3, 1., k)), .075, ax), outr = bar(a, mix(8.5, 4.75, k), .09, ax), mid = bar(a, 4.85, .065, ax) * dash(m, 12., 4., am) * step(k, .02); return max(max(inn, outr), mid); }`;
+  float highPaint(float x, float m, float k, float mouth){ float a = abs(x), ax = fwidth(x) * .7 + .003, am = fwidth(m); float inn = bar(a, mix(1.2, .10, smoothstep(.3, 1., k)), .075, ax), outr = bar(a, mix(8.5, 4.75, k), .09, ax) * mix(1., dash(m, 3., 1.2, am), mouth), mid = bar(a, 4.85, .065, ax) * dash(m, 12., 4., am) * step(k, .02); return max(max(inn, outr), mid); }`;
 
 /** @returns flagMats: kontrol noktası bayraklarının malzemeleri (sıradaki parlatılır), road: kuru/ıslak yüzey anahtarı */
 export function buildRoadside({ roadTex, asphalt, gravel, waveNrm }, groundMat) {
@@ -34,12 +49,21 @@ export function buildRoadside({ roadTex, asphalt, gravel, waveNrm }, groundMat) 
   /** Yol boyu şeridi 400–600 m'lik parçalara bölüp bölgelerine koyar. */
   const lay = (T, geo, cols, mat, { cast = false, far = 2600, rows = T.id > 3 ? 320 : 560, receive = true } = {}) => pieces(geo, cols, rows).map(g => { const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = receive; m.name = 'yol'; return chunked(m, { far }); });
   /* Asfalt: köşe renkleri ideal çizgide lastik karartısı verir. aKind: yol biçemi (0 eski yol, 1 şehir, 2 otoyol, 3 tozlu dağ yolu) ve biçemin ek değeri (kavşağa yaklaşılan şerit ya da daralma) */
-  { const COLS = T => T.style === 'highway' ? 25 : 15, surface = T => { const C = COLS(T), kind = KIND[T.style] || 0, k = 26, ideal = Array.from(T.curv, (_, i) => { let s = 0; for (let d = -k; d <= k; d += 2) s += T.curv[T.at(i + d)]; return clamp(-s / (k + 1) * 330, -3.2, 3.2); });
-      return ribbon(T, C, (i, j) => { const deck = T.span[i] === 1, e = deck ? 0 : j === 0 ? edgeWobble(i, -1) : j === C - 1 ? edgeWobble(i, 1) : 0, L = -T.paved[i] - T.padL[i], R = T.paved[i] + T.padR[i], lat = lerp(L, R, j / (C - 1)) + e, u = lat / 13 + .5, t = i * T.ds + T.id * 900;   // doku metreye bağlı: şerit genişliği sabit kalır
+  /* Otoyolun sd yanında sokak ağzı var mı? (kenar çizgisi orada kesikli olur) */
+  const mouth = (T, i, sd) => { if (!sd || !T.near[i]) return false; T.world(i, sd * ((T.walks?.[i] ? (sd > 0 ? T.offR : T.offL)[i] : T.paved[i]) + .8), 0, p); return net.inside(p.x, p.z, T, i) > 0; };
+  /* Yuvarlatılan kavşak köşesinin asfaltı: köşe noktasından yaya kadar */
+  const cornerFill = c => { const pts = [[c.P[0] - (c.u[0] + c.v[0]) * .03, c.P[1] - (c.u[1] + c.v[1]) * .03], ...c.arc], pos = [], uv = [], col = [], idx = [], n = pts.length;
+    for (const [x, z] of pts) { pos.push(x, c.road.join(x, z, c.i) - .004, z); uv.push(.5 + ((x - c.P[0]) * -c.u[1] + (z - c.P[1]) * c.u[0]) / 13, (x * c.u[0] + z * c.u[1]) / 48); const v = .74 + .52 * fbm(x * .021, z * .021, 3); col.push(v, v, v); }
+    for (let k = 1; k + 1 < n; k++) { const up = (pts[k][1] - pts[0][1]) * (pts[k + 1][0] - pts[0][0]) - (pts[k][0] - pts[0][0]) * (pts[k + 1][1] - pts[0][1]) > 0; idx.push(0, up ? k : k + 1, up ? k + 1 : k); }
+    const g = new THREE.BufferGeometry(), set = (name, data, size) => g.setAttribute(name, new THREE.Float32BufferAttribute(data, size)), fill = v => Array.from({ length: n }, () => v).flat();
+    set('position', pos, 3); set('uv', uv, 2); set('color', col, 3); set('aEdge', fill([3]), 1); set('aDeck', fill([0, 11]), 2); set('aKind', fill([1, 0]), 2); g.setIndex(idx); g.computeVertexNormals(); return g; };
+  { const COLS = T => T.style === 'highway' ? 25 : T.style === 'city' ? 7 : 15, surface = T => { const C = COLS(T), kind = KIND[T.style] || 0, k = 26, ideal = Array.from(T.curv, (_, i) => { let s = 0; for (let d = -k; d <= k; d += 2) s += T.curv[T.at(i + d)]; return clamp(-s / (k + 1) * 330, -3.2, 3.2); });
+      /* kaldırımlı yerde asfalt kenarı dalgalanmaz (bordürle arasında yarık kalmasın); ana yolda asfalt bordüre kadar gider */
+      return ribbon(T, C, (i, j) => { const deck = T.span[i] === 1, curbed = kind === 1 || !!T.flat?.[i], e = deck || curbed ? 0 : j === 0 ? edgeWobble(i, -1) : j === C - 1 ? edgeWobble(i, 1) : 0, kerb = kind !== 1 && kerbAt(T, i), L = kerb ? -T.offL[i] : -T.paved[i] - T.padL[i], R = kerb ? T.offR[i] : T.paved[i] + T.padR[i], lat = lerp(L, R, j / (C - 1)) + e, u = lat / 13 + .5, t = i * T.ds + T.id * 900;   // doku metreye bağlı: şerit genişliği sabit kalır
         const rubber = kind === 2 || kind === 1 ? 0 : (T.id ? .20 : .34) * exp(-(((lat - ideal[i]) / 1.7) ** 2)) * (.5 + .5 * smooth(.002, .012, abs(T.curv[i]))), v = (1 - rubber) * (.74 + .52 * fbm(t * .021, lat * .12, 3)); let edge = min(R - lat, lat - L) + abs(e), up = 0;
         if (T.near[i]) { T.world(i, lat, 0, p); const q = net.inside(p.x, p.z, T, i); edge = max(edge, q); if (T.id) { const f = net.inside(p.x, p.z, T, i, true); up = f > -99 ? -.012 - .05 * smooth(.4, 1.6, f) : 0; } }                                                       // kavşakta kenar çakılı yolun ortasına girmez; tali yol ana yolun altına iner
         const extra = kind === 1 ? Math.sign(T.cross[T.at(i - 1)] - T.cross[T.at(i + 1)]) : kind === 2 ? -T.padL[i] / 5.2 : 0;
-        return [lat, up, u, undefined, [v, v, v], deck || kind === 1 ? max(edge, 3) : edge, [deck ? 1 : 0, kind === 1 ? T.cross[i] : T.deck[i]], [kind, extra]]; }, { color: true, vTile: 48, extra: [['aEdge', 1], ['aDeck', 2], ['aKind', 2]] }); };                          // aEdge: asfalt kenarına uzaklık (m); aDeck: beton tabliye ve başından uzaklık
+        return [lat, up, u, undefined, [v, v, v], T.tunnel?.[i] ? 9 : deck || curbed ? max(edge, 3) : edge, [deck ? 1 : kind === 2 && mouth(T, i, Math.sign(lat)) ? .3 : 0, kind === 1 ? T.cross[i] : T.deck[i]], [kind, extra]]; }, { color: true, vTile: 48, extra: [['aEdge', 1], ['aDeck', 2], ['aKind', 2]] }); };                          // aEdge: asfalt kenarına uzaklık (m); aDeck: beton tabliye ve başından uzaklık
     asphalt.normal.repeat.set(8, 30); asphalt.rough.repeat.set(8, 30);
     const params = { map: roadTex, vertexColors: true, normalMap: asphalt.normal, normalScale: new THREE.Vector2(.55, .55), roughnessMap: asphalt.rough, roughness: 1 }, mat = weather(keepDry(new THREE.MeshStandardMaterial(params)), { amp: .26, freq: .45, rough: .08 }), base = mat.onBeforeCompile;
     mat.onBeforeCompile = s => { base(s); Object.assign(s.uniforms, { uAsph: { value: asphalt.map }, uGrav: { value: gravel.map }, uGravN: { value: gravel.normal } });
@@ -47,7 +71,7 @@ export function buildRoadside({ roadTex, asphalt, gravel, waveNrm }, groundMat) 
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vEdge; varying vec2 vDeck, vKind; uniform sampler2D uAsph, uGrav, uGravN;\n' + PAINT)
         .replace('#include <map_fragment>', `float rLat = (vMapUv.x - .5) * 13., rA = abs(rLat); vec2 plainUv = vec2((abs(fract(rLat / 5.6) * 2. - 1.) * 2.7 + .35) / 13. + .5, vMapUv.y);                       // çizgisiz asfalt şeridi aynalanarak tekrarlanır
           float plainK = vKind.x > .5 && vKind.x < 2.5 ? 1. : smoothstep(5.0, 6.2, rA), paintK2 = 0.; vec4 plain = texture2D(map, plainUv), old = texture2D(map, vec2(clamp(vMapUv.x, .012, .988), vMapUv.y)); diffuseColor *= mix(old, plain, plainK);
-          if (plainK > .99 && vKind.x > .5 && vKind.x < 2.5) paintK2 = vKind.x < 1.5 ? cityPaint(rLat, vMapUv.y * 48., vDeck.y, vKind.y) : highPaint(rLat, vMapUv.y * 48., vKind.y);`)
+          if (plainK > .99 && vKind.x > .5 && vKind.x < 2.5) paintK2 = vKind.x < 1.5 ? cityPaint(rLat, vMapUv.y * 48., vDeck.y, vKind.y) : highPaint(rLat, vMapUv.y * 48., vKind.y, step(.05, vDeck.x) * step(vDeck.x, .45));`)
         .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
           float lm = vKind.x > 1.5 && vKind.x < 2.5 ? abs(rA - 4.85) : rA, trk = exp(-pow((lm - .95) / .36, 2.)) + exp(-pow((lm - 2.6) / .36, 2.));                                      // cilalanmış teker yolları
           vec3 am = texture2D(uAsph, vMapUv * vec2(8., 30.)).rgb; diffuseColor.rgb *= am * 2.; roughnessFactor = clamp(roughnessFactor + .05 - trk * .10, .4, 1.);
@@ -56,18 +80,24 @@ export function buildRoadside({ roadTex, asphalt, gravel, waveNrm }, groundMat) 
           vec2 gq = vWear.xz / ${gravel.tile.toFixed(2)}; vec3 gc = texture2D(uGrav, gq).rgb; vec3 en = texture2D(uDetail, vWear.xz * .11).rgb; float en2 = texture2D(uDetail, vWear.xz * .53).g;
           float ed = vEdge + (en.r - .5) * 1.5 + (en2 - .5) * .7, dust = smoothstep(1.9, -.1, ed), gk = max(smoothstep(.50, .12, ed - (gc.g - .12) * 1.9), smoothstep(.20, .30, gc.g) * smoothstep(1.5, .3, ed) * .9);          // tozlu geçiş, sonra tek tek taşlar, en dışta tam çakıl
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.120, .106, .086) * (.6 + en2 * .8), dust * .42); diffuseColor.rgb = mix(diffuseColor.rgb, gc * .88, gk); roughnessFactor = mix(roughnessFactor, .97, max(gk, dust * .7));
-          float dk = smoothstep(.5, .9, vDeck.x); if (dk > 0.) { float jm = abs(fract(vDeck.y / 12. + .5) - .5) * 12., aa = fwidth(vDeck.y), groove = sin(vDeck.y * 157.) * smoothstep(.022, .006, aa);                                  // köprü: süpürülmüş beton plaklar ve çelik derzler
+          float dk = smoothstep(.5, .9, vDeck.x); if (dk > 0.) { float jm = abs(fract(vDeck.y / 12. + .5) - .5) * 12., aa = fwidth(vDeck.y), groove = sin(vDeck.y * 157.) * smoothstep(.022, .006, aa);                                  // köprü: süpürülmüş beton plaklar, aralarında ince derz
             float tone = .82 + .36 * fract(sin(floor(vDeck.y / 12. + .5) * 12.9) * 43758.5); vec3 cc = vec3(.215, .208, .192) * tone * (.55 + am * .9) * (1. + groove * .10) * (.74 + en.r * .5); float paintK = smoothstep(.27, .40, dot(diffuseColor.rgb, vec3(.333)));
-            cc = mix(cc, vec3(.030, .031, .033), smoothstep(.13 + aa, .10, jm)); cc = mix(cc, vec3(.16, .16, .17), smoothstep(.035 + aa * .5, .02, jm)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(cc, vec3(.50, .49, .45), paintK), dk); roughnessFactor = mix(roughnessFactor, .90 - trk * .12, dk); }`)
+            cc *= 1. - .16 * smoothstep(.016 + aa, .006, jm) * smoothstep(.45, .06, aa); diffuseColor.rgb = mix(diffuseColor.rgb, mix(cc, vec3(.50, .49, .45), paintK), dk); roughnessFactor = mix(roughnessFactor, .90 - trk * .12, dk); }`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           { vec2 cn = texture2D(uGravN, gq).xy * 2. - 1.; normal = normalize(mix(normal, nonPerturbedNormal + mat3(viewMatrix) * vec3(cn.x, 0., cn.y), gk)); }`); };
-    mat.customProgramCacheKey = () => 'road'; road = bindRoad(roads.flatMap(T => lay(T, surface(T), COLS(T), mat)), mat, keepDry(wetRoad(params, mat.onBeforeCompile, waveNrm))); }
+    mat.customProgramCacheKey = () => 'road';
+    /* Şehir sokakları bölge başına tek ağda toplanır */
+    const meshes = roads.filter(T => T.style !== 'city').flatMap(T => lay(T, surface(T), COLS(T), mat));
+    for (const g of byCell([...roads.filter(T => T.style === 'city' && !T.village).map(surface), ...corners.map(cornerFill)])) { const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.name = 'yol'; meshes.push(chunked(m, { far: 2600 })); }
+    road = bindRoad(meshes, mat, keepDry(wetRoad(params, mat.onBeforeCompile, waveNrm))); }
+  buildSidewalks();
   /* Banketler */
   { const c = new THREE.Color(), prof = [-.02, -.02, -.03, 0, 0, -.5, -3.5], out = [0, .7, 3, 9];   // asfalt altı, çakıl, toprak, bariyer dibi, dış şev
     for (const T of roads) if (T.style !== 'city') for (const sd of [-1, 1]) lay(T, ribbon(T, 7, (i, j) => { const n = sd > 0 ? j : 6 - j, off = sd > 0 ? T.offR[i] : T.offL[i], pad = (sd > 0 ? T.padR : T.padL)[i], pv = T.paved[i] + pad;
       const lat = n === 0 ? pv - .3 : n === 1 ? max(pv + .5, T.hw + pad - .25) : n === 2 ? min(T.hw + pad + 1.1, off - .1) : off + out[n - 3]; T.world(i, lat * sd, 0, p); let up = prof[n], side = 0;
       if (T.near[i]) { const q = net.inside(p.x, p.z, T, i); up -= .4 * smooth(.15, .7, q) + .012 * min(T.id, 4) * smooth(-6, -2, q); side = smooth(-3.6, -1, q); }                                                                                       // öbür yolun asfaltı altında kalır
-      groundColor(c, max(T.py[i], 5), .1, p.x, p.z, lerp(n === 0 ? .1 : n === 1 ? .35 : n === 2 ? 1 : 9, .35, side)); return [lat * sd, up, 0, 'xz', [c.r, c.g, c.b], max([1, 1, .60, .30, .12, 0, 0][n], side)]; }, { mask: i => (T.span[i] !== 1 || T.span[T.at(i + 1)] !== 1) && !(sd > 0 && T.dock?.[i] > .9), color: true, extra: [['aGravel', 1]] }), 7, groundMat, { far: 1500 }); }
+      groundColor(c, max(T.py[i], 5), .1, p.x, p.z, lerp(n === 0 ? .1 : n === 1 ? .35 : n === 2 ? 1 : 9, .35, side)); return [lat * sd, up, 0, 'xz', [c.r, c.g, c.b], max([1, 1, .60, .30, .12, 0, 0][n], side)]; }, { mask: i => !(T.flat?.[i] && T.flat[T.at(i + 1)]) && !(T.tunnel?.[i] && T.tunnel[T.at(i + 1)]) && (T.span[i] !== 1 || T.span[T.at(i + 1)] !== 1) && !(sd > 0 && T.dock?.[i] > .9), color: true, extra: [['aGravel', 1]] }), 7, groundMat, { far: 1500 }); }
+  buildVerges(groundMat);                                               // yerleşimde asfaltın ve kaldırımın kenarı araziye buradan bağlanır
   /* Bordürler */
   { const tex = asTexture(makeCanvas(64, 256, (g, w, h) => { g.fillStyle = '#b3afa4'; g.fillRect(0, 0, w, h); g.fillStyle = '#6f413b'; g.fillRect(0, 0, w, h / 2); g.globalAlpha = .16; for (let i = 0; i < 900; i++) { g.fillStyle = rnd() < .7 ? '#15161a' : '#a09a8c'; g.fillRect(rnd() * w, rnd() * h, rnd() * 11, 1 + rnd() * 2); } g.globalAlpha = 1; grain(g, w, h, 46); }));
     const mat = weather(new THREE.MeshStandardMaterial({ map: tex, roughness: .85 }), { amp: .35, freq: .6 }), P = [[-.02, .004], [.12, .035], [.75, .06], [.95, -.05]];
@@ -83,18 +113,18 @@ export function buildRoadside({ roadTex, asphalt, gravel, waveNrm }, groundMat) 
     scatter(new THREE.BoxGeometry(.06, 1.0, .11), steel, posts, { cell: 320, far: 360, layer: DETAIL_LAYER, name: 'bariyer' }); }
   /* Otoyolun beton orta ayırıcısı: New Jersey kesiti, üstünde yansıtıcılar */
   { const conc = weather(new THREE.MeshStandardMaterial({ color: 0x9a968c, roughness: .92 }), { amp: .34, freq: .4 }), P = [[-.42, -.1], [-.42, .08], [-.24, .33], [-.12, .92], [-.09, .95], [.09, .95], [.12, .92], [.24, .33], [.42, .08], [.42, -.1]], hard = P.slice(1).flatMap((b, k) => [P[k], b]);                    // her yüz kendi köşeleriyle: kenarlar keskin kalır
-    for (const T of roads) { if (!T.median.some(Boolean)) continue; const on = i => T.median[i] && T.median[T.at(i + 1)]; lay(T, ribbon(T, hard.length, (i, j) => [...hard[j], 0], { mask: on }), hard.length, conc, { cast: true, far: 1400 });
+    for (const T of roads) { if (!T.median.some(Boolean)) continue; const on = i => T.median[i] && T.median[T.at(i + 1)] && !(T.tunnel?.[i] && T.tunnel[T.at(i + 1)]); /* tüneldeki ayırıcıyı tunnel.js kurar */ lay(T, ribbon(T, hard.length, (i, j) => [...hard[j], 0], { mask: on }), hard.length, conc, { cast: true, far: 1400 });
       const caps = [], studs = []; for (let i = 0; i < T.N; i++) { if (T.median[i] !== T.median[T.at(i + 1)]) { const n = T.median[i] ? i : i + 1, dir = T.median[i] ? 1 : -1; T.world(n, 0, 0, p); caps.push({ x: p.x, y: p.y, z: p.z, r: T.yaw[n] + (dir > 0 ? 0 : PI), s: 1 }); obstacle(p.x + T.tx[n] * .5 * dir, p.z + T.tz[n] * .5 * dir, .46, .75, T.yaw[n], p.y, 1); }
         if (T.median[i] && i % 6 === 0) { T.world(i, 0, .98, p); studs.push({ x: p.x, y: p.y, z: p.z, r: T.yaw[i], s: 1 }); } }
       const nose = asTexture(makeCanvas(128, 128, (g, w, h) => { g.fillStyle = '#d8a01c'; g.fillRect(0, 0, w, h); g.strokeStyle = '#17181a'; g.lineWidth = 22; for (let x = -128; x < 256; x += 46) { g.beginPath(); g.moveTo(x, h); g.lineTo(x + 128, 0); g.stroke(); } grain(g, w, h, 30); })); scatter(new THREE.CylinderGeometry(.42, .48, .95, 20).translate(0, .47, -.42), weather(new THREE.MeshStandardMaterial({ map: nose, roughness: .6 }), { amp: .25 }), caps, { far: 600 });
       const eye = new THREE.MeshStandardMaterial({ color: 0xd09a30, emissive: 0xd08a20, emissiveIntensity: .2, roughness: .2 }); reactive.reflectors.push([eye, .2]); scatter(new THREE.BoxGeometry(.09, .10, .03), eye, studs, { cast: false, cell: 240, far: 300, layer: DETAIL_LAYER }); } }
 
   /* --- Başlangıç takı, çizgisi ve kontrol noktası bayrakları --- */
-  const flagMats = [];
-  { const i = track.idx(START_S), grp = new THREE.Group(), dark = weather(new THREE.MeshStandardMaterial({ color: 0x34373b, roughness: .62, metalness: .5 }), { amp: .28 }), concrete = weather(new THREE.MeshStandardMaterial({ color: 0x8a867c, roughness: .95 }), { amp: .35, freq: .7 }), W = 10.2;
+  const flagMats = [], busy = [];
+  { const i = track.idx(START_S), grp = new THREE.Group(), dark = weather(new THREE.MeshStandardMaterial({ color: 0x34373b, roughness: .62, metalness: .5 }), { amp: .28 }), concrete = weather(new THREE.MeshStandardMaterial({ color: 0x8a867c, roughness: .95 }), { amp: .35, freq: .7 }), W = track.offR[i] + .6;
     const box = (w, h, d, x, y, z, m = dark) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.castShadow = true; grp.add(b); return b; };
     for (const s of [-1, 1]) { solid(track.px[i] - track.tz[i] * W * s, track.pz[i] + track.tx[i] * W * s, .75); box(.35, 6.4, .35, s * W, 3.2, -.5); box(.35, 6.4, .35, s * W, 3.2, .5); box(1, .5, 1.8, s * W, .25, 0, concrete); }
-    const ban = new THREE.MeshStandardMaterial({ map: asTexture(textCanvas(2048, 160, '#c9c6bb', '#2b3340', 'ALTIN SAAT  ·  SAHİL GEÇİDİ', '700 112px "Saira Semi Condensed", "Arial Narrow", Arial')), roughness: .7 });
+    const ban = new THREE.MeshStandardMaterial({ map: asTexture(textCanvas(2048, 160, '#c9c6bb', '#2b3340', 'ALTIN SAAT  ·  GÖLCÜK', '700 112px "Saira Semi Condensed", "Arial Narrow", Arial')), roughness: .7 });
     box(2 * W + .35, 1.6, 1.1, 0, 5.8, 0, [dark, dark, dark, dark, ban, ban]);
     grp.position.set(track.px[i], track.py[i], track.pz[i]); grp.rotation.y = track.yaw[i]; scene.add(grp);
     const chk = asTexture(makeCanvas(416, 64, g => { for (let x = 0; x < 13; x++) for (let y = 0; y < 2; y++) { g.fillStyle = (x + y) % 2 ? '#aeaba0' : '#2c2d30'; g.fillRect(x * 32, y * 32, 32, 32); } grain(g, 416, 64, 60); }));
@@ -105,7 +135,11 @@ export function buildRoadside({ roadTex, asphalt, gravel, waveNrm }, groundMat) 
       g.fillStyle = '#39434a'; for (const y of [.36, .43, .50]) g.fillRect(0, h * y, w, h * .022);                      // iki yüzü de görünür: yazı yerine simetrik bant
       for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(0,0,0,${.02 + rnd() * .05})`; g.fillRect(rnd() * w, 0, 2 + rnd() * 9, h); } grain(g, w, h, 34); }));
     { const a = fg.attributes.position, u = fg.attributes.uv; for (let k = 0; k < a.count; k++) u.setXY(k, a.getX(k) / .86, (a.getY(k) - .5) / 3.9); }   // bayrak kumaşı
-    checkpoints.forEach((s, n) => { const k = track.idx(s), mat = new THREE.MeshStandardMaterial({ map: cloth, emissive: 0xc98f52, emissiveIntensity: 0, side: THREE.DoubleSide, roughness: .8 }); flagMats.push(mat);
-      if (n) for (const sd of [-1, 1]) { const g = new THREE.Group(), a = new THREE.Mesh(fg, mat), b = new THREE.Mesh(pole, dark); b.position.y = 2.2; a.castShadow = true; g.add(a, b); track.world(k, sd * ((sd > 0 ? track.offR : track.offL)[k] + .5), 0, g.position); g.rotation.y = track.yaw[k] + (sd > 0 ? 0 : PI); scene.add(g); } }); }
-  return { flagMats, road };
+    /* Bayrak başka bir yolun ağzına denk gelirse en yakın boş yere kayar (iki yan birlikte) */
+    const fq = {}, fp = new THREE.Vector3(), flagLat = (k, sd) => sd * ((sd > 0 ? track.offR : track.offL)[k] + .5);
+    const clearFlag = (k, sd) => { track.world(k, flagLat(k, sd), 0, fp); return !roads.some(o => { if (o.gap(fp.x, fp.z) > 20) return false; o.query(fp.x, fp.z, -1, fq); return !fq.over && abs(fq.lat) < o.paved[fq.i] + (fq.lat > 0 ? o.padR : o.padL)[fq.i] + 1.2; }); };
+    const flagSample = s => { for (let d = 0; d <= 60; d += 3) for (const at of d ? [s - d, s + d] : [s]) { const k = track.idx(mod(at, track.length)); if (clearFlag(k, 1) && clearFlag(k, -1)) return k; } return -1; };
+    checkpoints.forEach((s, n) => { const k = flagSample(s), mat = new THREE.MeshStandardMaterial({ map: cloth, emissive: 0xc98f52, emissiveIntensity: 0, side: THREE.DoubleSide, roughness: .8 }); flagMats.push(mat);
+      if (n && k >= 0) for (const sd of [-1, 1]) { busy.push({ T: track, i: k, sd }); const g = new THREE.Group(), a = new THREE.Mesh(fg, mat), b = new THREE.Mesh(pole, dark); b.position.y = 2.2; a.castShadow = true; g.add(a, b); track.world(k, flagLat(k, sd), 0, g.position); g.rotation.y = track.yaw[k] + (sd > 0 ? 0 : PI); scene.add(g); } }); }
+  return { flagMats, road, busy };
 }

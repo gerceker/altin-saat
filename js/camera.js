@@ -18,6 +18,9 @@ function clearance(x, z, y, sx, sz, d) {
   for (let l = 2.6; l < d; l += .3) { const px = x + sx * l, pz = z + sz * l; for (const o of obstaclesAt(px, pz)) { if (o.r < .8 || o.top - o.y < 2 || y > o.top + .2 || y < o.y) continue; const dx = px - o.x, dz = pz - o.z; if (Math.abs(dx * o.c - dz * o.s) < o.hx + .3 && Math.abs(dx * o.s + dz * o.c) < o.hz + .3) return max(l - .3, 2.6); } }
   return d;
 }
+/** Tünelde kamera duvarın ve tavanın içinde kalır. */
+function indoors(eye, q) { if (!q.tunnel) return; const lim = q.off - .5, over = q.lat - clamp(q.lat, -lim, lim); eye.x += q.tz * over; eye.z -= q.tx * over; eye.y = min(eye.y, q.y + 6.4); }
+
 /** Alçak engelin (park etmiş araba, bank) üstünden geçmek için gereken yükseklik; yaklaşırken yumuşakça artar. */
 function hop(x, z, y) {
   let h = y; for (const o of obstaclesAt(x, z)) { if (o.r < .8 || o.top - o.y >= 2 || y < o.y - .5) continue; const dx = x - o.x, dz = z - o.z, out = Math.hypot(max(Math.abs(dx * o.c - dz * o.s) - o.hx, 0), max(Math.abs(dx * o.s + dz * o.c) - o.hz, 0)); h = max(h, y + (o.top + .3 - y) * (1 - smooth(.25, 1.3, out))); }
@@ -59,7 +62,7 @@ export function createCameraRig(camera, car, carView) {
         /* Showroom: aracın güneş gören ön çaprazında ağır ağır süzülür */
         this.orbit += reducedMotion ? 0 : dt * .16; this.push = damp(this.push, 0, 2.2, dt); const [D, X, Y] = FRAMES[this.frame], wide = camera.aspect > 1.2, far = clamp(1.72 / camera.aspect, 1, 1.5), high = Y + min(0, -.17 - Y) * min(1, (far - 1) / .35), lit = s => -sin(yaw + s) * ATMO[0] - cos(yaw + s) * ATMO[2], want = lit(.8) > lit(-.8) + .1 ? .8 : lit(-.8) > lit(.8) + .1 ? -.8 : Math.sign(this.side) * .8; this.side = damp(this.side, want, 1.2, dt);
         this.dist = damp(this.dist, wide ? D * far : 12.6, 2.6, dt); this.sx = damp(this.sx, wide ? X : 0, 2.6, dt); this.sy = damp(this.sy, wide ? high : -.21, 2.6, dt); const a = yaw + this.side + sin(this.orbit) * .62 + this.push * .5, near = crowded(r.position.x, r.position.z, r.position.y, -sin(a), -cos(a), this.dist) || this.rivals.some(o => { const x = o.x - r.position.x, z = o.z - r.position.z, t = clamp(-x * sin(a) - z * cos(a), 0, this.dist); return t > 1.5 && Math.hypot(x + sin(a) * t, z + cos(a) * t) < 3; }), h = 1.15 + .25 * sin(this.orbit * 1.7) + (this.lift = damp(this.lift, near ? 2.2 : 0, 3, dt)), d = clearance(r.position.x, r.position.z, r.position.y + h, -sin(a), -cos(a), this.dist + this.push * 1.8);
-        eye.set(r.position.x - sin(a) * d, r.position.y + h, r.position.z - cos(a) * d); net.query(eye.x, eye.z, car.hint, q); eye.y = hop(eye.x, eye.z, max(eye.y, q.y + .7)); camera.position.copy(eye); fov = 42;
+        eye.set(r.position.x - sin(a) * d, r.position.y + h, r.position.z - cos(a) * d); net.query(eye.x, eye.z, car.hint, q); eye.y = hop(eye.x, eye.z, max(eye.y, q.y + .7)); indoors(eye, q); camera.position.copy(eye); fov = 42;
         camera.lookAt(look.set(r.position.x, r.position.y + .5, r.position.z)); camera.rotateX(this.sy); camera.rotateY(this.sx);
       } else if (this.mode === 0) {
         // Gövde ile hız vektörü arasında bir yöne gecikmeli yönelir: driftte aracın yanı görünür
@@ -69,7 +72,7 @@ export function createCameraRig(camera, car, carView) {
         eye.set(r.position.x + sx * d + jx * .02, 0, r.position.z + sz * d);
         net.query(eye.x, eye.z, car.hint, q); eye.y = max(this.y + high, q.y + .8);
         if (turn || tilt) { const roof = getGroundHeight(eye.x, eye.z); if (roof > this.y + 4 && getGroundHeight(eye.x, eye.z, this.y + 1) < roof - 3) eye.y = min(eye.y, roof - 2.3); eye.y = hop(eye.x, eye.z, max(eye.y, getGroundHeight(eye.x, eye.z, this.y + 1) + .45)); }   // üst geçidin altında tabliyeye, yamaçta toprağa girmesin
-        eye.y += jy * .025; camera.position.copy(eye);
+        indoors(eye, q); eye.y += jy * .025; camera.position.copy(eye);
         const far = 5 * (1 - smooth(0, .5, Math.abs(tilt)));   // yukarıdan bakarken hedef aracın kendisi
         camera.lookAt(look.set(r.position.x - sx * far, this.y + .72 + sin(r.rotation.x) * far * .8 * cos(turn), r.position.z - sz * far)); fov = 46 + 6 * smooth(0, 80, v);   // 46-52°: dar açı ölçeği gerçekçi gösterir
       } else {

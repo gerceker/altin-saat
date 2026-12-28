@@ -87,7 +87,7 @@ export function createGamepad(on) {
   /** Titreşim: çarpma, kayan lastik ve bozuk zemin. */
   function rumble(dt, car) {
     const act = pad?.vibrationActuator; if (!act?.playEffect || !on.settings.rumble || !active) return; const jolt = car.hit > lastHit + 1.2 ? smooth(1, 9, car.hit) : 0; lastHit = car.hit; if ((buzz -= dt) > 0 && !jolt) return; buzz = .09;
-    let slide = 0, dirt = 0; for (const w of car.wheels) { slide = max(slide, w.slide); if (w.surf === 2) dirt += .25; } const weak = clamp(smooth(3, 14, slide) * .45 + dirt * smooth(2, 22, car.speed) * .4, 0, 1), strong = clamp(jolt + dirt * smooth(4, 30, car.speed) * .22, 0, 1);
+    let slide = 0, dirt = 0; for (const w of car.wheels) { slide = max(slide, w.slide); if (w.surf >= 2) dirt += w.surf === 2 ? .25 : .15; } const weak = clamp(smooth(3, 14, slide) * .45 + dirt * smooth(2, 22, car.speed) * .4, 0, 1), strong = clamp(jolt + dirt * smooth(4, 30, car.speed) * .22, 0, 1);
     if (weak + strong > .04) act.playEffect('dual-rumble', { duration: jolt ? 240 : 130, strongMagnitude: strong, weakMagnitude: max(weak, jolt * .7) }).catch(() => {}); }
 
   /* Klavye ya da fare kullanılınca ipuçları klavyeye döner */

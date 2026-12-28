@@ -19,3 +19,17 @@
 `aston_martin_db11.glb`: ["Aston Martin db11"](https://sketchfab.com/3d-models/aston-martin-db11-0ce56f01b1ff40b3a4e36bc56873dbc7), [Black Snow](https://sketchfab.com/BlackSnow02), [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/).
 
 Dosyaların içeriği değiştirilmedi. Oyun yüklenirken modellere şunlar uygulanır: ölçek ve yön düzeltmesi, parçaların birleştirilmesi, lamba, cam ve boya malzemelerinin değiştirilmesi, isteğe bağlı gövde rengi, direksiyonun ayrılıp döndürülmesi. RX-7'de ayrıca ön tekerler düz konuma alınır, açılır farların içine lamba, plaka ve oyunun kendi kokpiti eklenir. Charger'da gövde rengi dokudan ayrılır, ızgaradaki far kapakları açılır hâle getirilir. Viper'da beyaz şeritler dokudan ayrılıp oyunun boyasının üstüne konur; Corvette'te güneşlik tutucuları çıkarılır. 360 Modena'da gövde rengi dokudan ayrılır; RX-8'in şasi dokusu küçültülür; DB11'in dışarıdan görünmeyen motor ve süspansiyon parçaları kurulmaz.
+
+## Tünel (sketchfab/tunnel)
+
+`tunnel/exit_sign.glb`: ["Exit Sign"](https://sketchfab.com/3d-models/exit-sign-8b3950f86df14ec291224f6c868609c3), [ZachWilkins1997](https://sketchfab.com/ZachWilkins1997), [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/).
+
+`tunnel/duct.glb`: ["Ventilation"](https://sketchfab.com/3d-models/ventilation-c082be85a9b14d8991def67324939ec5), [Bluenoseddonkey](https://sketchfab.com/Bluenoseddonkey), [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/).
+
+`tunnel/fan.glb`: ["Ventilation Duct"](https://sketchfab.com/3d-models/ventilation-duct-34b5be84762f40cb9e5f5f672bbb6728), [Gunnar Correa](https://sketchfab.com/gunnarcorrea), [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/).
+
+Bu üç dosyada dokular küçültülmüştür. Oyunda ayrıca renkleri değiştirilir; kanalın yan kolu ve fan takımının zemini kullanılmaz.
+
+## Trafik levhaları (sketchfab/sehir/levhalar.glb)
+
+`sehir/levhalar.glb`: ["Traffic Signs (20+ Assets) / Game Ready"](https://sketchfab.com/3d-models/traffic-signs-20-assets-game-ready-899f7a40cdc24cbf90bd6c242b2ce03f), [murattd3v](https://sketchfab.com/murattd3v), [CC BY 4.0](http://creativecommons.org/licenses/by/4.0/). Dosya değiştirilmedi; oyunda parçalar ölçeklenir, viraj okuna direk eklenir.

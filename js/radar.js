@@ -1,12 +1,12 @@
 /* Mini harita: aracın yönüne göre dönen yakın radar; N ile bütün yolların görünümüne geçer. Haritada işaretlenen hedef de burada görünür. */
 import { PI, sin, cos, min, max, hypot, smooth, damp } from './utils.js';
 import { track, checkpoints, HALF_W } from './track.js';
-import { river, roads } from './network.js';
+import { roads, tunnels } from './network.js';
 import { pathOf, carIcon, walkerIcon } from './map.js';
 
 export function createRadar(canvas) {
   const g = canvas.getContext('2d'), S = canvas.width, R = S / 2 - 4;
-  const road = pathOf(track), minor = new Path2D(), stream = pathOf(river); for (const T of roads) if (T !== track) minor.addPath(pathOf(T));
+  const road = pathOf(track), minor = new Path2D(), streets = new Path2D(); for (const T of roads) if (T !== track) (T.style === 'city' ? streets : minor).addPath(pathOf(T));
   const gates = checkpoints.map(s => { const i = track.idx(s); return { x: track.px[i], z: track.pz[i], nx: -track.tz[i], nz: track.tx[i] }; });
   const ext = n => [min(...roads.map(T => min(...T[n]))), max(...roads.map(T => max(...T[n])))], [x0, x1] = ext('px'), [z0, z1] = ext('pz');
   const full = { k: min((S - 60) / (x1 - x0), (S - 60) / (z1 - z0)), x: (x0 + x1) / 2, z: (z0 + z1) / 2 };
@@ -24,8 +24,10 @@ export function createRadar(canvas) {
       g.beginPath(); g.arc(S / 2, S / 2, R, 0, 2 * PI); g.fillStyle = 'rgba(14,18,30,.5)'; g.fill(); g.clip();
 
       g.save(); g.translate(cx, cy); g.rotate(rot); g.scale(scale, scale); g.translate(-ox, -oz); g.lineJoin = 'round';
-      g.lineWidth = max(11, 4 / scale); g.strokeStyle = 'rgba(96,170,214,.75)'; g.stroke(stream); const w2 = max(11, 4.5 / scale); g.lineWidth = w2 + 5 / scale; g.strokeStyle = 'rgba(8,10,18,.75)'; g.stroke(minor); g.lineWidth = w2; g.strokeStyle = 'rgba(255,217,160,.86)'; g.stroke(minor);
+      g.lineWidth = max(9, 2.2 / scale); g.strokeStyle = 'rgba(214,210,200,.6)'; g.stroke(streets);
+      const w2 = max(11, 4.5 / scale); g.lineWidth = w2 + 5 / scale; g.strokeStyle = 'rgba(8,10,18,.75)'; g.stroke(minor); g.lineWidth = w2; g.strokeStyle = 'rgba(255,217,160,.86)'; g.stroke(minor);
       const w = max(HALF_W * 2, 7 / scale); g.lineWidth = w + 5 / scale; g.strokeStyle = 'rgba(8,10,18,.75)'; g.stroke(road); g.lineWidth = w; g.strokeStyle = 'rgba(255,255,255,.86)'; g.stroke(road);
+      for (const { road: T, i0, i1 } of tunnels) { g.beginPath(); for (let i = i0; i <= i1; i += 2) g.lineTo(T.px[i], T.pz[i]); g.setLineDash([12 / scale, 9 / scale]); g.lineWidth = w * .6; g.strokeStyle = 'rgba(8,10,18,.65)'; g.stroke(); g.setLineDash([]); }
       const race = this.race, doors = race ? race.gates : gates; if (race) { next = race.next; g.lineJoin = 'round'; g.lineWidth = w + 1 / scale; g.strokeStyle = '#2f9be8'; g.stroke(race.path); }
       if (!me) doors.forEach((c, i) => { const h = w / 2 + 5 / scale; g.beginPath(); g.moveTo(c.x - c.nx * h, c.z - c.nz * h); g.lineTo(c.x + c.nx * h, c.z + c.nz * h); g.lineWidth = (i === next ? 9 : 5) / scale; g.strokeStyle = i === next ? race ? '#fff' : '#2fb9ef' : i === 0 ? '#1b2030' : 'rgba(27,32,48,.55)'; g.stroke(); });
       g.restore();

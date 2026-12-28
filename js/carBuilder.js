@@ -1,6 +1,6 @@
 /* Araba görünümü: kaplamalar, malzemeler, yerleşik araçlar (sketchfab/ dosyalarından) ya da yüklenen GLB, kokpit, farlar, temas gölgesi ve fizikle eşleme. */
 import * as THREE from 'three';
-import { PI, sin, cos, abs, min, exp, clamp, lerp, smooth, damp, wrapPi } from './utils.js';
+import { PI, sin, cos, abs, min, max, exp, clamp, lerp, smooth, damp, wrapPi } from './utils.js';
 import { scene, keepDry } from './scene.js';
 import { asTexture, pixelCanvas, weather } from './textures.js';
 import { buildF40Body, buildF40Wheels } from './f40.js';
@@ -77,6 +77,7 @@ export function buildCar(models = {}) {
   const under = [aoPlane(3.7, 6.5, aoTex(2.2, 1.1, .1), .66, 0, root), aoPlane(2.42, 5.1, aoTex(3.4, 1, .62), .88, 1, root)]; for (const o of under) o.position.z = .07;
   { const spot = aoTex(2, 1, .3); for (const c of Object.values(fleet)) for (const w of c.wheels) { const o = w.spot = aoPlane(.92, 1.12, spot, .96, 2, root); o.position.x = w.pivot.position.x; o.position.z = w.pivot.position.z; } }
 
+  const TRAVEL = .05;                                                   // gövde ile tekerlek arasında görünen en büyük oynama (m)
   let bump = 0, ride = 0, custom = null, envTex = null;
   const reflect = o => o.traverse(n => { if (n.isMesh) for (const m of [n.material].flat()) if (m.isMeshStandardMaterial && !m.envMap && m.roughness < .6) { m.envMap = envTex; m.needsUpdate = true; } });
   fuse(root);
@@ -98,12 +99,15 @@ export function buildCar(models = {}) {
       root.position.set(mix('x'), mix('y'), mix('z')); root.rotation.set(mix('gp'), yaw, mix('gr'));
       bump = damp(bump, car.rough, 12, dt); const n = (sin(t * 47) + sin(t * 71 + 1)) * bump;
       const stiff = 1 + car.rideHeight * 6, kp = car.mode.pitch * stiff, kr = car.mode.roll * stiff; ride = damp(ride, car.rideHeight, 6, dt);   // alçak araç daha az yatar
-      body.rotation.set(clamp(mix('sf') * .0044 * kp, -.055, .055) + n * .0045, 0, clamp(mix('sr') * .0062 * kr, -.085, .085) + sin(t * 53 + 2) * bump * .006);     // kalkışta arka çöker, frende burun dalar
-      body.position.y = ride + mix('heave') + n * .008 - clamp(car.speed * car.speed * 3e-6, 0, .018);
-      const { inside, swheel, wheels } = active; wheels.forEach((w, i) => { const c = car.wheels[i]; w.spin.rotation.x = -c.spin; if (w.f > 0) w.pivot.rotation.y = car.steer; w.pivot.position.y = w.R + (c.surf ? abs(sin(t * 39 + i * 2)) * .012 * min(1, car.rough * 2) : 0); });
+      const rx = clamp(mix('sf') * .0044 * kp, -.055, .055), rz = clamp(mix('sr') * .0062 * kr, -.085, .085), hv = mix('heave');     // kalkışta arka çöker, frende burun dalar
+      let gap = 0; active.wheels.forEach((w, i) => { const q = w.pivot.position, up = hv + q.x * rz - q.z * rx; gap = max(gap, abs(up) / (TRAVEL - clamp(car.wheels[i].dy * -Math.sign(up), 0, .03))); });
+      const k2 = gap > 1 ? 1 / gap : 1;                                  // tekerlek çamurluktan sarkmasın, içine de gömülmesin
+      body.rotation.set(rx * k2 + n * .0045, 0, rz * k2 + sin(t * 53 + 2) * bump * .006);
+      body.position.y = ride + hv * k2 + n * .008 - clamp(car.speed * car.speed * 3e-6, 0, .018);
+      const { inside, swheel, wheels } = active; wheels.forEach((w, i) => { const c = car.wheels[i]; w.spin.rotation.x = -c.spin; if (w.f > 0) w.pivot.rotation.y = car.steer; w.pivot.position.y = w.R + max(c.dy, -.035) + (c.surf && car.rough ? abs(sin(t * 39 + i * 2)) * .012 * min(1, car.rough * 2) : 0); });
       swheel.rotation.z = car.steer * 3.6;
       const own = !custom || inside.visible; show(own);              // yüklenen modelin içi bilinmez: kokpit kamerası seçili aracın kokpitini gösterir
-      if (custom) { custom.group.visible = !own; custom.wheels?.forEach((w, i) => { w.spin.rotation.x = -car.wheels[i].spin; if (i < 2) w.pivot.rotation.y = car.steer; }); }
+      if (custom) { custom.group.visible = !own; custom.wheels?.forEach((w, i) => { w.pivot.position.y = (w.y0 ??= w.pivot.position.y) + max(car.wheels[i].dy, -.035) / (w.pivot.parent?.scale.y || 1); w.spin.rotation.x = -car.wheels[i].spin; if (i < 2) w.pivot.rotation.y = car.steer; }); }
       for (const p of active.pods) { p.rotation.x = damp(p.rotation.x, this.lights ? p.userData.open || .46 : 0, 7, dt); p.userData.inner.visible = p.rotation.x > .01; }                          // açılır farlar
       M.tail.emissiveIntensity = damp(M.tail.emissiveIntensity, car.braking ? 2.2 : this.lights ? .5 : .1, 30, dt); glow.intensity = damp(glow.intensity, car.braking ? 1.1 : 0, 30, dt);
       M.revL.emissiveIntensity = car.gear < 0 ? 3 : 0; M.head.emissiveIntensity = this.lights ? 3.2 : 0; M.led.emissiveIntensity = this.lights ? 3.4 : 1.1; beam.intensity = this.lights ? 70 : 0;

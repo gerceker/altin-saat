@@ -2,6 +2,7 @@
 import { damp, max, min, mod, smooth } from './utils.js';
 import { reactive } from './scene.js';
 import { atmosphere } from './atmosphere.js';
+import { inTunnel } from './tunnel.js';
 
 export function createWeather({ env, post, road, lamps, carLights, carView, rainFx, audio }) {
   const w = { hold: false, lamp: 'auto', hour: 17.5, rain: 0, wet: 0, sky: null }, goal = { hour: 17.5, rain: 0 }; let auto = false, stale = true, wait = 0, laps = 0, sweep = 0;
@@ -22,6 +23,6 @@ export function createWeather({ env, post, road, lamps, carLights, carView, rain
       const dark = max(w.sky.dark, w.sky.gold * .42), want = dark > (auto ? .34 : .39); if (!w.hold || w.lamp !== 'auto') { auto = want; const lit = w.lamp === 'auto' ? want : w.lamp === 'on'; if (lit !== carView.lights) { carView.lights = lit; stale = true; } }                                       // farlar kararınca kendiliğinden yanar; L ile elle seçilince (lamp: on, off) öyle kalır; park hâlinde (hold) olduğu gibi kalır
       const fresh = env.clouds.update(dt, moving); if (fresh && ++laps >= (moving ? 1 : 6)) { laps = 0; stale = true; }                       // bulutlar yürüdükçe ortam yansıması da tazelenir
       apply(); if (stale && ++wait >= 4) { wait = 0; env.refresh(); if (!moving) stale = false; }
-      lamps.update(camera, w.sky.lamp); carLights.update(car, dt, max(w.sky.dark, w.sky.gold * .50), w.rain, w.wet, rainFx, showCar); rainFx.update(car, camera, dt, w.rain, w.wet, live); audio.rain = w.rain; audio.wet = w.wet;
+      lamps.update(camera, w.sky.lamp); carLights.update(car, dt, max(w.sky.dark, w.sky.gold * .50), w.rain, w.wet, rainFx, showCar); const under = inTunnel(camera.position); rainFx.update(car, camera, dt, under ? 0 : w.rain, under ? 0 : w.wet, live); audio.rain = under ? w.rain * .25 : w.rain; audio.wet = w.wet;
     } });
 }

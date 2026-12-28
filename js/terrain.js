@@ -1,112 +1,184 @@
-/* Arazi yükseklikleri, arazi ağı ve deniz. */
+/* Arazi yükseklikleri, karolar hâlinde kurulan arazi ağı ve deniz. Dünya büyük olduğundan yalnız yakın çevre ayrıntılı kurulur:
+   yakında 8 m, ortada 16 m aralıklı karolar; uzakta 64 m aralıklı, birkaç karoyu tek çağrıda çizen öbekler. */
 import * as THREE from 'three';
 import { PI, abs, min, max, hypot, floor, clamp, lerp, smooth, fbm } from './utils.js';
-import { net, roads, crossings } from './network.js';
-import { CITY, cityY } from './region.js';
-import { chunkedLods, share } from './chunks.js';
-import { buildHorizon } from './horizon.js';
-import { coastZ, naturalHeight, riverAt, forest } from './land.js';
-import { uTime, addMesh, keepDry } from './scene.js';
+import { net, roads, crossings, tunnels } from './network.js';
+import { T_CELL, T_NX, T_NZ, X0, Z0, X1, Z1, gridAt, natural, forest, town, inTown } from './land.js';
+import { TOWNS } from './plan.js';
+import { view } from './chunks.js';
+import { decks } from './obstacles.js';
+import { hardEdge, vergeDrop } from './edges.js';
+import { uTime, scene, addMesh, keepDry } from './scene.js';
 import { TRI } from './surfaces.js';
 
-export { coastZ };
-/* --- Arazi yükseklikleri --- */
-/** Izgara: batı ucu X0, kuzey ucu Z0. Eski bölge ilk 420 sütundur; harita doğuya doğru uzar. */
-export const T_CELL = 3400 / 420, T_NX = 1344, T_NZ = 420, X0 = -1700, Z0 = -1950, X1 = X0 + T_NX * T_CELL, Z1 = Z0 + T_NZ * T_CELL;
-const SIZE = (T_NX + 1) * (T_NZ + 1);
-export const heights = new Float32Array(SIZE), roadDist = new Float32Array(SIZE), streamDist = new Float32Array(SIZE), woods = new Float32Array(SIZE);
-/** Köprünün altında yol dolgusu yoktur: uçlardan suya doğru biter. */
-const bridgeLift = (r, i, hw) => { const c = crossings.find(c => c.road === r && i >= c.i0 && i <= c.i1); if (c.sea) return 62 * min(1, min(i - c.i0, c.i1 - i) * r.ds / 16); return 62 * min(1, min(i - c.i0, c.i1 - i) * r.ds / max(5, (c.i1 - c.i0) * r.ds / 2 - (c.over ? c.hw : hw) - 2)); };
-/** Yükseklik ızgarası: doğal arazi (dere vadisiyle) → yolların dolgu ve yarmaları → dere yatağı. Aynı turda yola ve dereye uzaklık ile orman yoğunluğu da yazılır. */
-export function fillHeights() { const q = {}, s = {}, n = T_NX + 1;
+export { T_CELL, T_NX, T_NZ, X0, Z0, X1, Z1, gridAt };
+const N1 = T_NX + 1, SIZE = N1 * (T_NZ + 1);
+const bored = new Uint8Array(SIZE);   // altından tünel geçen düğümler
+export const heights = new Float32Array(SIZE), roadDist = new Float32Array(SIZE).fill(300), streamDist = new Float32Array(SIZE).fill(1e4), woods = new Float32Array(SIZE);
+
+/** Yükseklik ızgarası: doğal arazi → yolların yarmaları → yolların dolgusu. Yalnız yolların çevresindeki düğümler gezilir. */
+export function fillHeights() {
+  const num = new Float32Array(SIZE), den = new Float32Array(SIZE), rest = new Float32Array(SIZE).fill(1), cap = new Float32Array(SIZE).fill(1e9), best = new Float32Array(SIZE).fill(1e9), from = new Int32Array(SIZE), R = 96;
+  const lvl = new Float32Array(SIZE), lvlD = new Float32Array(SIZE).fill(1e9);   // yerleşim zemininde: en yakın yolun yüzeyi ve koridoruna uzaklık
+  /* Yarma: dağın içinden geçen yol dar bir yarıkla değil, yayvan bir vadiyle geçsin. 32 m'lik seyrek ızgarada tutulur. */
+  const C = 32, CW = (X1 - X0) / C + 1, cut = new Float32Array(CW * CW).fill(1e5);
+  /** Merkeze R'den yakın ızgara düğümleri. */
+  const around = (px, pz, r, step, n, f) => { for (let j = max(0, Math.ceil((pz - r - Z0) / step)), J = min(n, floor((pz + r - Z0) / step)); j <= J; j++) for (let i = max(0, Math.ceil((px - r - X0) / step)), I = min(n, floor((px + r - X0) / step)); i <= I; i++) f(i, j, X0 + i * step - px, Z0 + j * step - pz); };
+  for (const r of roads) {
+    /* Köprünün altında dolgu yoktur: uçlardan suya doğru biter */
+    const lift = new Float32Array(r.N); for (const c of crossings) if (c.road === r) for (let i = c.i0; i <= c.i1; i++) lift[i] = 62 * min(1, min(i - c.i0, c.i1 - i) * r.ds / 16);
+    const touched = [];
+    for (let s = 0; s < r.N; s = s + 3 < r.N || s === r.N - 1 ? s + 3 : r.N - 1) around(r.px[s], r.pz[s], R, T_CELL, T_NX, (i, j, dx, dz) => { const d2 = dx * dx + dz * dz, k = j * N1 + i; if (d2 > R * R || d2 >= best[k]) return; if (best[k] === 1e9) touched.push(k); best[k] = d2; from[k] = s; });
+    for (const k of touched) { const i = k % N1, x = X0 + i * T_CELL, z = Z0 + (k - i) / N1 * T_CELL; let s = from[k], near = best[k]; best[k] = 1e9;
+      for (let o = -2; o <= 2; o++) { const q = r.at(from[k] + o), d2 = (x - r.px[q]) ** 2 + (z - r.pz[q]) ** 2; if (d2 < near) { near = d2; s = q; } }
+      const lat = (x - r.px[s]) * -r.tz[s] + (z - r.pz[s]) * r.tx[s]; let d = Math.sqrt(near) - (lat > 0 ? r.offR[s] : r.offL[s]); if (d < roadDist[k]) roadDist[k] = d; if (r.tunnel && r.tunnel[r.at(s - 4)] && r.tunnel[r.at(s + 4)]) continue;
+      if (town[k] && !r.span[s] && d < lvlD[k]) { const y = r.near[s] ? r.join(x, z, s) : r.py[s] + r.bank[s] * clamp(lat, -13, 13);          /* kavşakta asfaltın yüksekliği: zemin yolun üstüne çıkmaz */ if (y < TOWNS[town[k] - 1].h + 2.5) { lvlD[k] = d; lvl[k] = y; } }
+      d += lift[s]; const w = 1 - smooth(4, 62, d); if (w <= 0) continue;
+      const base = r.py[s] + r.bank[s] * clamp(lat, -13, 13) - 1.1, m = w * w * w / (max(d, 0) + 1) ** 2; num[k] += m * base; den[k] += m; rest[k] *= 1 - w; if (d < 5 && base < cap[k]) cap[k] = base; }
+    if (r.style !== 'city') for (let s = 0; s < r.N; s += 12) { if (r.span[s] || r.tunnel?.[s]) continue; const y = r.py[s] - .6, off = r.offR[s];
+      around(r.px[s], r.pz[s], 420, C, CW - 1, (i, j, dx, dz) => { const d = Math.sqrt(dx * dx + dz * dz) - off, v = y + max(0, d - 7) * lerp(.40, .62, smooth(20, 160, d)), k = j * CW + i; if (v < cut[k]) cut[k] = v; }); } }
   for (let j = 0, k = 0; j <= T_NZ; j++) for (let i = 0; i <= T_NX; i++, k++) {
-    const x = X0 + i * T_CELL, z = Z0 + j * T_CELL; riverAt(x, z, -1, s); let h = naturalHeight(x, z, s), num = 0, den = 0, rest = 1, near = 300, cap = 1e9, cut = 1e9, dock = 1e9;
-    for (const r of roads) { const wide = r.id > 3 ? 420 : 300; if (r.gap(x, z) > wide) continue; r.query(x, z, -1, q); const dist = hypot(x - r.px[q.i], z - r.pz[q.i]); if (dist > wide) continue; let d = dist - q.off; near = min(near, d); if (r.dock?.[q.i] && q.lat > 0 && !(q.over > 0)) dock = min(dock, lerp(6, -4.5 - max(0, d) * .05, smooth(-17, -9, d) * r.dock[q.i])); if (r.id > 3 && r.style !== 'city') cut = min(cut, q.y - r.bank[q.i] * (q.lat - clamp(q.lat, -12, 12)) - .6 + max(0, d - 7) * lerp(.40, .62, smooth(20, 160, d))); if (r.span[q.i] === 1) d += bridgeLift(r, q.i, s.hw); const w = 1 - smooth(4, 62, d); if (w <= 0) continue;
-      const base = q.y - r.bank[q.i] * (q.lat - clamp(q.lat, -12, 12)) - 1.1, m = w * w * w / (max(d, 0) + 1) ** 2; num += m * base; den += m; rest *= 1 - w; if (d < 5) cap = min(cap, base); }
-    if (h > cut) h = lerp(cut, h, .10);                                                                             // yeni yollar dağı dar bir yarmayla değil, yayvan bir vadiyle geçer
-    if (den) h = min(lerp(num / den, h, rest), cap);
-    h = min(h, dock);
-    if (s.d < s.hw + 8.5) h = min(h, lerp(s.y - 1.7, h, smooth(s.hw + .5, s.hw + 8.5, s.d)));                                       // dere yatağı
-    heights[k] = h; roadDist[k] = near; streamDist[k] = s.d - s.hw; }
-  for (let j = 0, k = 0; j <= T_NZ; j++) for (let i = 0; i <= T_NX; i++, k++) { const x = X0 + i * T_CELL, z = Z0 + j * T_CELL, a = min(i + 1, T_NX), b = max(i - 1, 0), c = min(j + 1, T_NZ), d = max(j - 1, 0);
-    woods[k] = forest(x, z, heights[k], hypot(heights[j * n + a] - heights[j * n + b], heights[c * n + i] - heights[d * n + i]) / (2 * T_CELL), streamDist[k] + 5); } }
-/** Izgaradan çift doğrusal okuma. */
-export function gridAt(A, x, z) {
-  const u = clamp((x - X0) / T_CELL, 0, T_NX - .001), v = clamp((z - Z0) / T_CELL, 0, T_NZ - .001), i = floor(u), j = floor(v), k = j * (T_NX + 1) + i;
-  return lerp(lerp(A[k], A[k + 1], u - i), lerp(A[k + T_NX + 1], A[k + T_NX + 2], u - i), v - j);
+    let h = natural[k]; const u = min(i * T_CELL / C, CW - 1.001), v = min(j * T_CELL / C, CW - 1.001), a = floor(u), b = floor(v), c = b * CW + a, top = lerp(lerp(cut[c], cut[c + 1], u - a), lerp(cut[c + CW], cut[c + CW + 1], u - a), v - b);
+    if (h > top) h = lerp(top, h, .10);
+    if (den[k] > 0) h = min(lerp(num[k] / den[k], h, rest[k]), cap[k]);
+    /* Yerleşimde zemin asfaltın hemen altında düzdür: sokaklar hendek açmaz, yamaç kesmez */
+    if (town[k]) { const H = TOWNS[town[k] - 1].h, d = lvlD[k]; h = (d < 24 ? lerp(lvl[k], H, smooth(4, 24, d)) : H) - .14; }
+    heights[k] = h; }
+  coverTunnels();
+  for (let j = 1; j < T_NZ; j++) for (let i = 1; i < T_NX; i++) { const k = j * N1 + i, h = heights[k]; if (h < 3.4 || town[k]) continue;
+    woods[k] = forest(X0 + i * T_CELL, Z0 + j * T_CELL, h, hypot(heights[k + 1] - heights[k - 1], heights[k + N1] - heights[k - N1]) / (2 * T_CELL)); }
+}
+/** Tünelin üstü dağ kalır: yolun çevresi en az tavanı örtecek, içeride sırt oluşturacak kadar yükseltilir. Ağızlarda yamaç dik başlar. */
+function coverTunnels() {
+  for (const { road: r, i0, i1 } of tunnels) {
+    const a = i0 + 5, b = i1 - 5, R = 270, near = new Map();
+    for (let s = a; s <= b; s += 4) for (let j = max(0, Math.ceil((r.pz[s] - R - Z0) / T_CELL)), J = min(T_NZ, floor((r.pz[s] + R - Z0) / T_CELL)); j <= J; j++) for (let i = max(0, Math.ceil((r.px[s] - R - X0) / T_CELL)), I = min(T_NX, floor((r.px[s] + R - X0) / T_CELL)); i <= I; i++) {
+      const d2 = (X0 + i * T_CELL - r.px[s]) ** 2 + (Z0 + j * T_CELL - r.pz[s]) ** 2; if (d2 > R * R) continue; const k = j * N1 + i, o = near.get(k); if (!o || d2 < o[0]) near.set(k, [d2, s]); }
+    for (const [k, [d2, s]] of near) { const x = X0 + (k % N1) * T_CELL, z = Z0 + floor(k / N1) * T_CELL, along = (x - r.px[s]) * r.tx[s] + (z - r.pz[s]) * r.tz[s];
+      if (s < a + 4 && along < -2 || s > b - 4 && along > 2) continue;                                        // ağzın önü açık kalır
+      const inward = min(s - i0, i1 - s) * r.ds, ramp = smooth(0, 240, inward), d = Math.sqrt(d2), fall = 1 - smooth(24, 58 + 200 * ramp, d); if (fall <= 0) continue;
+      const top = r.py[s] + (27 + 20 * ramp) * (d < 24 ? max(.9, .55 + .9 * fbm(x * .009 + 3, z * .009, 4)) : .55 + .9 * fbm(x * .009 + 3, z * .009, 4));
+      if (heights[k] < top) heights[k] += (top - heights[k]) * fall; if (d < 40) bored[k] = 1; } }
 }
 /** Banketin bariyer dışındaki alçalması. */
 export const skirt = d => d < .7 ? 0 : d < 3 ? (d - .7) * .22 : .5 + (d - 3) * .5;
-/** Dere kıyısının kesiti (water.js aynı kesiti çizer): su kenarına uzaklık → su yüzeyine göre yükseklik. */
-export const bankAt = d => d < 0 ? -.05 : d < 2.2 ? lerp(-.05, .55, d / 2.2) : d < 5 ? lerp(.55, .8, (d - 2.2) / 2.8) : lerp(.8, .1, (d - 5) / 6);
-/** Arazinin görünen yüksekliği; dere kıyısında kıyı kesiti ağın üstündedir. */
-/** Dere ağzı: 0 karada, 1 kıyı çizgisinin ötesinde; kıyı şeridi denizin içine dil gibi uzamasın diye batırılır. */
-export const mouthAt = (x, z) => smooth(-22, 5, z - coastZ(x));
-export const landAt = (x, z) => { const g = gridAt(heights, x, z), e = gridAt(streamDist, x, z); if (e > 14) return g; const s = riverAt(x, z), d = s.d - s.hw; return d < 11 ? max(g, s.y + bankAt(d) - 2.4 * mouthAt(x, z)) : g; };
+export const landAt = (x, z) => gridAt(heights, x, z);
 /** Görünen zemin yüksekliği (banket + arazi). */
-/** Şehirde sokakların arası döşeli zemindir: yaya binaların ve parkın önünde kaldırım kotunda yürür. */
-export const paved = (x, z) => x > CITY.ground.x0 && x < CITY.ground.x1 && z > CITY.ground.z0 && z < CITY.ground.z1;
-export const visibleGround = (x, z, q) => { if (x > CITY.ground.x0 && paved(x, z)) return cityY(x, z) + CITY.curb; if (z >= CITY.ground.z1 && z < CITY.ground.z1 + 6) { const s = stairAt(x, z); if (s !== null) return max(s, landAt(x, z)); } const d = q.over > 0 || q.road?.span[q.i] === 1 ? 99 : abs(q.lat) - q.off, h = landAt(x, z); return d > 9 || q.lat > 0 && q.road?.dock?.[q.i] > .9 ? h : max(q.y - skirt(d), h); };
-/** Kordon'dan sahile inen merdivenlerin yüzeyi; dışında null. */
-const stairAt = (x, z) => { for (const X of [1760, 1920, 2080]) if (abs(x - X) < 4) return lerp(cityY(x, CITY.ground.z1) + CITY.curb, landAt(x, CITY.ground.z1 + 6), clamp((z - CITY.ground.z1) / 5.5, 0, 1)); return null; };
+const eg = {};
+export const visibleGround = (x, z, q) => { const d = q.over > 0 || q.road?.span[q.i] === 1 ? 99 : abs(q.lat) - q.off, h = landAt(x, z); if (d > 9) return h;
+  if (!q.road || !hardEdge(q.road, q.i, q.lat > 0 ? 1 : -1, eg)) return max(q.y - skirt(d), h);                                    // banket
+  const out = abs(q.lat) - eg.lat;                                                                                               // sert yüzey ve toprak eteği
+  if (out <= 0) return max(h, q.lift === undefined && d > 0 ? q.y + eg.top : q.y);
+  return out > 5 ? h : max(h, q.y - (q.lift || 0) + eg.top - vergeDrop(out)); };
 const gq = {};
-/** Ayağın basacağı yükseklik: yol, köprü tabliyesi, sığ geçit, banket ya da arazi. from: ayağın şimdiki yüksekliği; tabliyenin altındaki yaya köprünün üstüne sıçramaz.
+/** Ayağın basacağı yükseklik: yol, köprü tabliyesi, banket ya da arazi. from: ayağın şimdiki yüksekliği; tabliyenin altındaki yaya köprünün üstüne sıçramaz.
     out: net.query alanları ve deck (köprünün üstünde mi). */
 export function getGroundHeight(x, z, from = Infinity, out = gq) {
   const q = net.query(x, z, -1, out, from), kind = q.over > 0 ? -1 : q.road.span[q.i]; q.deck = kind === 1 && abs(q.lat) < q.off + .44 && from > q.y - 1;
-  return q.deck || (kind === 0 || kind === 2) && abs(q.lat) < q.off ? q.y : visibleGround(x, z, q);
+  if (q.tunnel && from < Infinity && from > q.y + 7) { q.tunnel = 0; return landAt(x, z); }          // tünelin üstündeki dağda
+  if (q.deck || q.kerbed || kind === 0 && abs(q.lat) < q.off) return q.y;
+  const h = visibleGround(x, z, q);
+  for (const d of decks) if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1 && from > d.y - 1 && d.y > h) return d.y;          // rıhtım, iskele, mendirek
+  return h;
 }
-export const col = h => new THREE.Color(h), PAL = { grass: col('#65653f'), dry: col('#8b7f5f'), dark: col('#474b34'), rock: col('#7d766c'), sand: col('#b5a88f'), dirt: col('#7c7060'), bare: col('#776a59'), gravel: col('#77726a'), litter: col('#554a35'), moss: col('#4c5532'), straw: col('#9a8c66'), wet: col('#5c5546') };
+export const col = h => new THREE.Color(h), PAL = { grass: col('#586a39'), dry: col('#83825a'), dark: col('#3c4c2e'), rock: col('#7d766c'), sand: col('#b5a88f'), dirt: col('#7c7060'), bare: col('#776a59'), gravel: col('#77726a'), litter: col('#494a2e'), moss: col('#3f552c'), straw: col('#9a8c66'), wet: col('#5c5546'), paving: col('#8b8981'), yard: col('#7a7266') };
 /** @param road 9: yoldan uzak, 0: çakıl banket, 1: toprak; @param f orman yoğunluğu; @param sd su kenarına uzaklık */
 export function groundColor(out, h, slope, x, z, road, f = gridAt(woods, x, z), sd = gridAt(streamDist, x, z)) {
   const n = fbm(x * .013, z * .013, 4), m = fbm(x * .06 + 5, z * .06, 3), b = fbm(x * .031 + 70, z * .031 + 20, 4);
-  out.copy(PAL.grass).lerp(PAL.dry, smooth(.40, .66, n)).lerp(PAL.dark, smooth(.52, .75, m) * .6).lerp(PAL.bare, smooth(.52, .68, b) * .75);   // yer yer çıplak toprak
-  out.lerp(PAL.straw, (1 - f) * smooth(.36, .60, n + (m - .5) * .4) * .55).lerp(PAL.moss, f * .62).lerp(PAL.litter, f * smooth(.42, .62, b) * .8);                                 // orman tabanı koyu ve yapraklı, bozkır saman sarısı
+  out.copy(PAL.grass).lerp(PAL.dry, smooth(.40, .66, n)).lerp(PAL.dark, smooth(.52, .75, m) * .6).lerp(PAL.bare, smooth(.55, .72, b) * .5);   // yer yer çıplak toprak
+  out.lerp(PAL.straw, (1 - f) * smooth(.40, .66, n + (m - .5) * .4) * .4).lerp(PAL.moss, f * .62).lerp(PAL.litter, f * smooth(.42, .62, b) * .8);                                 // orman tabanı koyu ve yapraklı, bozkır saman sarısı
   out.lerp(PAL.rock, (1 - f) * smooth(.60, .74, b + slope * .3) * .5);
-  out.lerp(PAL.rock, smooth(.42, .8, slope + (m - .5) * .35)).lerp(PAL.sand, smooth(4.2, 1.6, h + (m - .5) * 2));
+  out.lerp(PAL.rock, smooth(.62, 1.15, slope + (m - .5) * .5)).lerp(PAL.sand, smooth(4.2, 1.6, h + (m - .5) * 2)).lerp(PAL.rock, smooth(105, 215, h + (b - .5) * 70) * .75);   // yüksekte kaya açığa çıkar
   if (sd < 9) out.lerp(PAL.wet, smooth(9, 1, sd + (m - .5) * 5) * .8);
+  const t = inTown(x, z); if (t) { const k = TOWNS[t - 1].kind; out.lerp(k === 'sanayi' ? PAL.yard : PAL.paving, k === 'kasaba' || k === 'sahil' ? .28 : .9); }
   if (road < 1.2) out.lerp(PAL.dirt, smooth(1.2, .5, road) * .9).lerp(PAL.gravel, smooth(.5, .1, road));
   return out.multiplyScalar(.85 + .3 * m);
 }
+
+/* --- Karolar --- */
+const TC = 64, TS = TC * T_CELL, NT = T_NX / TC, BT = 4, FINE = 420, MID = 1500, KEEP = 120, STEPS = [1, 2], COARSE = 8;
+const tiles = [], blocks = [], terrain = new THREE.Group(); let groundMat = null, built = 0;
+/** Kare ızgaranın ve kenar eteğinin üçgenleri; aynı sıklıktaki bütün karolar bunu paylaşır. */
+function topology(n) {
+  const w = n + 1, l = [], ring = [];
+  for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const k = b * w + a; l.push(k, k + w, k + 1, k + 1, k + w, k + w + 1); }
+  for (let a = 0; a < n; a++) ring.push(a); for (let b = 0; b < n; b++) ring.push(b * w + n); for (let a = n; a > 0; a--) ring.push(n * w + a); for (let b = n; b > 0; b--) ring.push(b * w);
+  for (let e = 0; e < ring.length; e++) { const f = (e + 1) % ring.length, a = ring[e], b = ring[f], c = w * w + e, d = w * w + f; l.push(a, b, c, b, d, c); }
+  return { l, ring, count: w * w + ring.length };
+}
+const TOPO = {}, topo = step => TOPO[step] ||= topology(TC / step), INDEX = {};
+const col3 = new THREE.Color();
+/** Karonun köşe verisini dizilere, `at` köşesinden başlayarak yazar. low: uzak hâl yolu örtmesin diye yol çevresi alçaltılır. */
+function vertices(t, step, drop, A, at, low = false) {
+  const n = TC / step, w = n + 1, s = step * T_CELL, { ring } = topo(step);
+  for (let b = 0, v = at; b < w; b++) for (let a = 0; a < w; a++, v++) { const i = t.I * TC + a * step, j = t.J * TC + b * step, k = j * N1 + i, x = X0 + i * T_CELL, z = Z0 + j * T_CELL;
+    let h = heights[k]; const hx = heights[j * N1 + min(i + step, T_NX)] - heights[j * N1 + max(i - step, 0)], hz = heights[min(j + step, T_NZ) * N1 + i] - heights[max(j - step, 0) * N1 + i], l = 1 / hypot(hx / (2 * s), 1, hz / (2 * s));
+    groundColor(col3, h, hypot(hx, hz) / (2 * s), x, z, 9, woods[k], 1e4);
+    if (low && roadDist[k] < 48 && !bored[k]) { for (let dj = -4; dj <= 4; dj += 2) for (let di = -4; di <= 4; di += 2) h = min(h, heights[clamp(j + dj, 0, T_NZ) * N1 + clamp(i + di, 0, T_NX)]); h -= .6; }
+    const tn = town[k]; if (tn) { const kind = TOWNS[tn - 1].kind; A.aGravel[v] = -(kind === 'kasaba' || kind === 'sahil' ? .3 : 1); }     // eksi değer: döşeli zemin
+    A.position.set([x, h, z], v * 3); A.normal.set([-hx / (2 * s) * l, l, -hz / (2 * s) * l], v * 3); A.uv.set([x / 9, z / 9], v * 2); A.color.set([col3.r, col3.g, col3.b], v * 3); }
+  ring.forEach((from, e) => { const src = at + from, v = at + w * w + e; for (const name in A) { const m = name === 'uv' ? 2 : name === 'aGravel' ? 1 : 3; for (let c = 0; c < m; c++) A[name][v * m + c] = A[name][src * m + c]; } A.position[v * 3 + 1] -= drop; });
+}
+const arrays = n => ({ position: new Float32Array(n * 3), normal: new Float32Array(n * 3), uv: new Float32Array(n * 2), color: new Float32Array(n * 3), aGravel: new Float32Array(n) });
+function geometry(A, index) { const g = new THREE.BufferGeometry(); for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3], ['aGravel', 1]]) g.setAttribute(name, new THREE.BufferAttribute(A[name], size)); g.setIndex(index); g.computeBoundingSphere(); return g; }
+function mesh(g, shadow) { const m = new THREE.Mesh(g, groundMat); m.name = 'arazi'; m.receiveShadow = shadow; m.matrixAutoUpdate = false; terrain.add(m); return m; }
+function buildTile(t, lod) {
+  const step = STEPS[lod], T = topo(step), A = arrays(T.count); vertices(t, step, 14, A, 0);
+  t.mesh[lod] = mesh(geometry(A, INDEX[step] ||= new THREE.BufferAttribute(new Uint16Array(T.l), 1)), true); t.mesh[lod].visible = false; built++;
+}
+/** Uzak hâl: BT × BT karo tek ağdadır; ayrıntılısı açık olan karo dizinden çıkarılır. */
+function buildCoarse() {
+  const T = topo(COARSE);
+  for (let J = 0; J < NT; J += BT) for (let I = 0; I < NT; I += BT) { const list = tiles.filter(t => t.I >= I && t.I < I + BT && t.J >= J && t.J < J + BT); if (!list.length) continue;
+    const A = arrays(T.count * list.length); list.forEach((t, n) => vertices(t, COARSE, 45, A, n * T.count, true));
+    const full = new Uint16Array(T.l.length * list.length); list.forEach((t, n) => T.l.forEach((v, i) => full[n * T.l.length + i] = v + n * T.count));
+    const index = new THREE.BufferAttribute(full.slice(), 1), g = geometry(A, index), block = { list, g, full, index, size: T.l.length, dirty: false };
+    mesh(g, false); for (const t of list) t.block = block; blocks.push(block); }
+}
+function refill(b) { let at = 0; b.list.forEach((t, n) => { if (t.cur !== 2) return; b.index.array.set(b.full.subarray(n * b.size, (n + 1) * b.size), at); at += b.size; }); b.g.setDrawRange(0, at); b.index.needsUpdate = true; b.dirty = false; }
+function show(t, lod) { if (t.cur === lod) return; if (t.cur < 2) t.mesh[t.cur].visible = false; if (lod < 2) t.mesh[lod].visible = true; if (t.cur === 2 || lod === 2) t.block.dirty = true; t.cur = lod; }
+const waiting = [];
+/** Kameraya göre karoların ayrıntısını seçer; eksik karolardan en yakın `budget` tanesini kurar. */
+export function updateTerrain(p, budget = 1) {
+  const k = view.k; waiting.length = 0;
+  for (const t of tiles) { const d = t.d = hypot(max(t.x0 - p.x, p.x - t.x0 - TS, 0), max(t.z0 - p.z, p.z - t.z0 - TS, 0));
+    const want = d < FINE * k * (t.cur === 0 ? 1.15 : 1) ? 0 : d < MID * k * (t.cur < 2 ? 1.1 : 1) ? 1 : 2; t.want = want;
+    if (want === 2 || t.mesh[want]) show(t, want); else waiting.push(t); }
+  if (waiting.length) { waiting.sort((a, b) => a.d - b.d); for (const t of waiting.slice(0, budget)) { buildTile(t, t.want); show(t, t.want); } }
+  for (const b of blocks) if (b.dirty) refill(b);
+  if (built > KEEP) { let far = null, lod = 0; for (const t of tiles) for (let l = 0; l < 2; l++) if (t.mesh[l] && t.cur !== l && (!far || t.d > far.d)) { far = t; lod = l; }
+    if (far) { terrain.remove(far.mesh[lod]); far.mesh[lod].geometry.dispose(); far.mesh[lod] = null; built--; } }
+}
+/** Yükleme ve ışınlanma: gereken karoların hepsi hemen kurulur. */
+export const primeTerrain = p => updateTerrain(p, Infinity);
 
 export function buildTerrain({ groundTex, groundNrm, waveNrm, soil, gravel }) {
   fillHeights();
   /* Zemin: uzakta iri leke (macro), yakında 3,8 m'lik toprak takımı, yol kenarında (aGravel) çakıl. Renk, normal ve pürüzlülük aynı taşları gösterir. */
   soil.rough.repeat.setScalar(9 / soil.tile);
-  const groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: groundTex, normalMap: groundNrm, normalScale: new THREE.Vector2(.7, .7), roughnessMap: soil.rough, roughness: 1 });
-  groundMat.onBeforeCompile = s => { // üç eksenli örnekleme dik yamaçta esnemeyi, farklı ölçekler döşeme tekrarını önler
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: groundTex, normalMap: groundNrm, normalScale: new THREE.Vector2(.7, .7), roughnessMap: soil.rough, roughness: 1 });
+  mat.onBeforeCompile = s => { // üç eksenli örnekleme dik yamaçta esnemeyi, farklı ölçekler döşeme tekrarını önler
     Object.assign(s.uniforms, { uSoil: { value: soil.map }, uSoilN: { value: soil.normal }, uGrav: { value: gravel.map }, uGravN: { value: gravel.normal } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aGravel; varying float vGr; varying vec3 vW, vN;').replace('#include <project_vertex>', '#include <project_vertex>\nvW = transformed; vN = objectNormal; vGr = aGravel;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vGr; varying vec3 vW, vN; uniform sampler2D uSoil, uSoilN, uGrav, uGravN; ${TRI}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `vec3 wN = normalize(vN), gw = triW(wN), gp = vW / 9., sp = vW / ${soil.tile.toFixed(2)};
+    s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `if (tubeK(vW, -1.6).x > .5 && dot(vW.xz - uTube[1].xy, uTube[1].zw) > -1. && dot(vW.xz - uTube[2].xy, uTube[2].zw) > -1.) discard;   // tüpün içine taşan yamaç; altı tünelin tabanıyla kapalı
+      vec3 wN = normalize(vN), gw = triW(wN), gp = vW / 9., sp = vW / ${soil.tile.toFixed(2)};
       vec3 g1 = triC(map, gp, gw), g2 = texture2D(map, vMapUv * .137 + .3).rgb, d1 = triC(uSoil, sp, gw), d2 = texture2D(uSoil, vW.zx * .057 + .3).rgb;
       float soilK = smoothstep(.62, .86, texture2D(map, gp.xz * .43 + .7).r); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.150, .128, .102), soilK * .38);
-      diffuseColor.rgb *= g1 * g2 * (d1 * 1.7 + .15) * (.28 + d2 * 1.44) * 1.52;`)
+      float paved = clamp(-vGr, 0., 1.); diffuseColor.rgb *= mix(g1 * g2 * (d1 * 1.7 + .15) * (.28 + d2 * 1.44) * 1.52, vec3(.82 + d2.g * .5 + (texture2D(uGrav, vW.xz / 2.3).g - .2) * .25), paved);`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       vec3 gc = texture2D(uGrav, vW.xz / ${gravel.tile.toFixed(2)}).rgb; float gn = texture2D(map, gp.xz * 1.9).r;                                                     // çakıl: kenarı düz çizgi değil, taş taş seyrelir
       float gk = smoothstep(.36, .62, vGr + (gn - .56) * 1.3 + (gc.g - .12) * 1.6) * step(.004, vGr); diffuseColor.rgb = mix(diffuseColor.rgb, gc * (.52 + g2 * .62), gk);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      { vec3 dn = triN(uSoilN, sp, gw) * .85; vec2 cn = texture2D(uGravN, vW.xz / ${gravel.tile.toFixed(2)}).xy * 2. - 1.; normal = normalize(normal + mat3(viewMatrix) * mix(dn, vec3(cn.x, 0., cn.y), gk)); }`); };
-  { const n = T_NX + 1, pos = new Float32Array(SIZE * 3), uv = new Float32Array(SIZE * 2), cl = new Float32Array(SIZE * 3), idx = new Uint32Array(T_NX * T_NZ * 6), c = new THREE.Color();
-    for (let j = 0, k = 0; j <= T_NZ; j++) for (let i = 0; i < n; i++, k++) {
-      const x = X0 + i * T_CELL, z = Z0 + j * T_CELL, h = heights[k];
-      pos.set([x, h, z], k * 3); uv.set([x / 9, z / 9], k * 2);
-      const hx = heights[j * n + min(i + 1, T_NX)] - heights[j * n + max(i - 1, 0)], hz = heights[min(j + 1, T_NZ) * n + i] - heights[max(j - 1, 0) * n + i];
-      groundColor(c, h, hypot(hx, hz) / (2 * T_CELL), x, z, 9, woods[k], streamDist[k]); cl.set([c.r, c.g, c.b], k * 3);
-      if (i < T_NX && j < T_NZ) idx.set([k, k + n, k + 1, k + 1, k + n, k + n + 1], (j * T_NX + i) * 6); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(cl, 3)); g.setAttribute('aGravel', new THREE.BufferAttribute(new Float32Array(SIZE), 1));
-    g.setIndex(new THREE.BufferAttribute(idx, 1)); g.computeVertexNormals();
-    /* Karolar: 680 m. Aynı köşe verisini üç ayrı sıklıkta üçgenler; karo kenarı her düzeyde tam sıklıkta kaldığı için komşular arasında çatlak oluşmaz */
-    const Q = 84, tile = (I, J, s) => { const l = [], at = (a, b) => (J * Q + b) * n + I * Q + a; for (let b = 0; b < Q; b += s) for (let a = 0; a < Q; a += s) { const L = a === 0, R = a + s === Q, T = b === 0, B = b + s === Q; if (s === 1) { const k = at(a, b); l.push(k, k + n, k + 1, k + 1, k + n, k + n + 1); continue; }
-        const e = []; for (let u = 0; u < s; u += L ? 1 : s) e.push([a, b + u]); for (let u = 0; u < s; u += B ? 1 : s) e.push([a + u, b + s]); for (let u = 0; u < s; u += R ? 1 : s) e.push([a + s, b + s - u]); for (let u = 0; u < s; u += T ? 1 : s) e.push([a + s - u, b]);          // hücrenin çevresi, saat yönünün tersine
-        const c = [L ? a + s : a, T ? b + s : b], o = e.findIndex(p => p[0] === c[0] && p[1] === c[1]), m = e.length; for (let u = 1; u < m - 1; u++) { const p = e[(o + u) % m], q = e[(o + u + 1) % m]; if ((p[0] - c[0]) * (q[1] - c[1]) !== (p[1] - c[1]) * (q[0] - c[0])) l.push(at(...c), at(...p), at(...q)); } } return l; };
-    for (let J = 0; J < T_NZ / Q; J++) for (let I = 0; I < T_NX / Q; I++) { let road = 300; for (let b = 0; b <= Q; b += 3) for (let a = 0; a <= Q; a += 3) road = min(road, roadDist[(J * Q + b) * n + I * Q + a]); const N1 = road < 12 ? 460 : road < 200 ? 280 : 120, N2 = N1 + 900;       // yol geçen karo daha uzağa kadar ince kalır
-      chunkedLods([1, 3, 7].map(s => { const m = new THREE.Mesh(share(g, tile(I, J, s)), groundMat); m.receiveShadow = true; m.name = 'arazi'; return m; }), [N1, N2, Infinity]); } }
-  buildHorizon(groundMat);
+      { vec3 dn = triN(uSoilN, sp, gw) * .85 * (1. - clamp(-vGr, 0., 1.) * .9); vec2 cn = texture2D(uGravN, vW.xz / ${gravel.tile.toFixed(2)}).xy * 2. - 1.; normal = normalize(normal + mat3(viewMatrix) * mix(dn, vec3(cn.x, 0., cn.y), gk)); }`); };
+  groundMat = mat;
+  for (let J = 0; J < NT; J++) for (let I = 0; I < NT; I++) { let top = -1e9; for (let b = 0; b <= TC; b += 2) for (let a = 0; a <= TC; a += 2) top = max(top, heights[(J * TC + b) * N1 + I * TC + a]);
+    if (top > -.6) tiles.push({ I, J, x0: X0 + I * TS, z0: Z0 + J * TS, cur: 2, want: 2, d: 0, mesh: [null, null], block: null }); }      // tümü su altında kalan karo hiç kurulmaz
+  terrain.name = 'arazi'; terrain.matrixAutoUpdate = false; scene.add(terrain); buildCoarse();
 
   /* --- Deniz: iki kayan dalga katmanı, sığlıkta turkuaz, kıyıda köpük --- */
-  { const depth = new Uint8Array(SIZE * 4); heights.forEach((h, k) => depth[k * 4] = clamp((h + 12) / 14, 0, 1) * 255);
-    const dTex = new THREE.DataTexture(depth, T_NX + 1, T_NZ + 1); dTex.minFilter = dTex.magFilter = THREE.LinearFilter; dTex.needsUpdate = true;
+  { const depth = new Uint8Array(SIZE); for (let k = 0; k < SIZE; k++) depth[k] = clamp((heights[k] + 12) / 14, 0, 1) * 255;
+    const dTex = new THREE.DataTexture(depth, N1, T_NZ + 1, THREE.RedFormat); dTex.minFilter = dTex.magFilter = THREE.LinearFilter; dTex.needsUpdate = true;
     const m = keepDry(new THREE.MeshStandardMaterial({ color: 0x16303a, roughness: .17, metalness: 0 }));
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, { uTime, uWave: { value: waveNrm }, uDepth: { value: dTex } });
@@ -123,6 +195,6 @@ export function buildTerrain({ groundTex, groundNrm, waveNrm, soil, gravel }) {
         .replace('#include <normal_fragment_maps>', /* glsl */`
           vec2 w1 = texture2D(uWave, vW.xz * .023 + uTime * vec2(.011, .007)).xy + texture2D(uWave, vW.xz * .0071 - uTime * vec2(.004, .006)).xy + texture2D(uWave, vW.zx * .083 + uTime * vec2(-.02, .024)).xy - 1.5;
           normal = normalize(mat3(viewMatrix) * normalize(vec3(w1.x * .34, 1., w1.y * .34)));`); };
-    const g = new THREE.PlaneGeometry(29000, 20000); g.rotateX(-PI / 2); g.translate(3740, 0, 0); addMesh(g, m); }
+    const g = new THREE.PlaneGeometry(30000, 30000); g.rotateX(-PI / 2); addMesh(g, m); }
   return groundMat;
 }

@@ -5,12 +5,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PI, abs, hypot, lerp, max, min, mod, rng, smooth } from './utils.js';
 import { track, START_S, checkpoints } from './track.js';
 import { net, roads, viewpoints, bays } from './network.js';
-import { cityGap } from './region.js';
+import { cornerDepth } from './corners.js';
+import { FLATS, SCALE, WX, WZ } from './plan.js';
 import { nearDeck } from './bridges.js';
 import { scene, ATMO, keepDry } from './scene.js';
 import { obstacle } from './obstacles.js';
 import { mouths } from './network.js';
 import { visibleGround } from './terrain.js';
+import { inTown } from './land.js';
 import { scatter } from './scenery.js';
 import { weather } from './textures.js';
 import { solid } from './solids.js';
@@ -18,6 +20,8 @@ import { DETAIL_LAYER } from './reflections.js';
 
 /** Direğin orta çizgiden uzaklığı: şehirde kaldırım kenarında, yolda bariyerin arkasında. */
 const poleAt = (T, i, sd) => T.style === 'city' ? T.hw + .75 : (sd > 0 ? T.offR : T.offL)[i] + .78, WHITE = new THREE.Color(1, .93, .82);
+/** Yerleşim elipsleri: ana yollar buralarda aydınlatılır. */
+const TOWNS = FLATS.map(([px, py, rx, ry]) => [WX(px), WZ(py), rx * SCALE, ry * SCALE]);
 export const REAL = 5;                                         // gerçek ışık sayısı sabittir
 const STEP = 36, POWER = 400, RANGE = 34, HEAD = { x: -2.82, y: 8.78 };
 /** Islak yol ve yağmur damlalarının okuduğu en yakın 12 lamba: xyz konum, w güç. */
@@ -27,15 +31,17 @@ const CONE = /* glsl */`float lampCone(vec3 toP){ float d = length(toP); return 
 /** @param busy [{ T, i, sd }] yol kenarında dolu yerler (levha, bayrak); @param extra direksiz lambalar (kanopi, küre lamba): { x, y, z, power, white, reach, floor(x, z): zemin yüksekliği } */
 export function buildStreetLights(busy, extra = []) {
   const r = rng(58), list = [], q = {}, taken = [...busy, ...checkpoints.flatMap(s => [1, -1].map(sd => ({ T: track, i: track.idx(s), sd })))], put = (T, s, sd) => { let at = s, ok = false;
-    for (const d of [0, 6, -6, 10, -10]) { at = s + d; const i = T.idx(at), p = T.world(i, sd * poleAt(T, i, sd), 0, {}); if (at < 4 || at > T.length - 4 || T.cross && T.cross[i] < 13 || !T.closed && T.style !== 'city' && (sd > 0 ? T.padR : T.padL)[i] > 5 && !T.rail[sd > 0 ? 1 : 0][i]) continue; if ((T !== track || abs(at - START_S) > 9) && !(T.style === 'city' && net.taken(p.x, p.z, T, i, -2.4)) && !(T.style !== 'city' && cityGap(p.x, p.z) < 3) && !(T.style !== 'city' && T.near[i] && net.taken(p.x, p.z, T, i, 1.2)) && !nearDeck(T, i, 1) && !taken.some(b => b.T === T && b.sd === sd && min(mod(b.i - i, T.N), mod(i - b.i, T.N)) * T.ds < 4.5)) { ok = true; break; } }
+    for (const d of [0, 6, -6, 10, -10]) { at = s + d; const i = T.idx(at), p = T.world(i, sd * poleAt(T, i, sd), 0, {}); if (at < 4 || at > T.length - 4 || T.cross && T.cross[i] < 13 || cornerDepth(p.x, p.z) > -.4 && cornerDepth(p.x, p.z) < 1e3 || !T.closed && T.style !== 'city' && (sd > 0 ? T.padR : T.padL)[i] > 5 && !T.rail[sd > 0 ? 1 : 0][i]) continue; if ((T !== track || abs(at - START_S) > 9) && !(T.style === 'city' && net.taken(p.x, p.z, T, i, -2.4)) && !(T.style !== 'city' && T.near[i] && net.taken(p.x, p.z, T, i, 1.2)) && !nearDeck(T, i, 1) && !(abs(T.query(p.x, p.z, -1, q).lat) < T.hw && !q.over) /* yol kendi üstüne kıvrılıyorsa direk öbür kolun asfaltında kalmasın */ && !taken.some(b => b.T === T && b.sd === sd && min(mod(b.i - i, T.N), mod(i - b.i, T.N)) * T.ds < 4.5)) { ok = true; break; } }
     if (!ok) return;
     const i = T.idx(at), off = (sd > 0 ? T.offR : T.offL)[i], pad = (sd > 0 ? T.padR : T.padL)[i], p = T.world(i, sd * poleAt(T, i, sd), 0, {}); T.query(p.x, p.z, i, q); const y = T.curb ? q.y + T.curb : max(visibleGround(p.x, p.z, q), q.y - .4), a = T.yaw[i] + (sd > 0 ? 0 : PI);
     const lens = new THREE.Vector3(p.x + Math.cos(a) * HEAD.x, y + HEAD.y, p.z - Math.sin(a) * HEAD.x), aim = T.world(i, sd * max(off - 7.6 - pad * .4, 0), 0, {}); list.push({ x: p.x, y, z: p.z, r: a, s: 1, T, i, sd, lens, aim: new THREE.Vector3(aim.x, aim.y, aim.z), t: r() * .62 }); };
-  for (let s = 14, n = 0; s < track.length - STEP * .6; s += STEP, n++) put(track, s, n & 1 ? -1 : 1);
-  /* Otoyol: yalnızca kavşak ve istasyon çevresi aydınlatılır */
-  { const T = mouths[0].road, spots = [...mouths.filter(m => m.host === T).map(m => m.i * T.ds), ...bays.filter(b => b.road === T && (b.kind === 'fuel' || b.kind === 'rest')).map(b => b.s)]; for (const c of spots) for (let d = -168; d <= 168; d += 42) for (const sd of [-1, 1]) if (!list.some(l => l.T === T && l.sd === sd && abs(l.i * T.ds - c - d) < 30)) put(T, c + d, sd); }
+  /* Bölünmüş yollar: yerleşim içinden geçen parçalar ve kavşak ağızları; adalar arası uzun yol karanlıktır */
+  const lit = (T, s) => { const i = T.idx(s), x = T.px[i], z = T.pz[i]; return TOWNS.some(([cx, cz, ax, az]) => hypot((x - cx) / ax, (z - cz) / az) < 1) || mouths.some(m => m.host === T && abs(m.i * T.ds - s) < 130); };
+  for (const T of roads) if (T.style === 'highway') for (let s = 14, n = 0; s < T.length - STEP * .6; s += STEP, n++) if (lit(T, s)) put(T, s, n & 1 ? -1 : 1);
   /* Tali yollar: kıyı ve vadi boyunca seyrek dizi, dağda yalnızca kavşak ağızları; her seyir cebinde bir çift */
   for (const T of roads) { if (T === track || T.style === 'highway') continue; if (T.style === 'city') { for (let s = 21, n = T.id; s < T.length - 10; s += T.lampEvery, n++) put(T, s, n & 1 ? -1 : 1); continue; } for (const [s, sd] of [[34, 1], [70, -1], [T.length - 34, 1], [T.length - 70, -1]]) put(T, s, sd); if (T.lampEvery) for (let s = 70 + T.lampEvery, n = 0; s < T.length - 90; s += T.lampEvery, n++) put(T, s, n & 1 ? -1 : 1); for (const [a, b] of T.lit || []) for (let s = a, n = 0; s < b; s += 40, n++) put(T, s, n & 1 ? -1 : 1); }
+  /* Şehir içinden geçen tali yollar da aydınlatılır */
+  for (const T of roads) if (T !== track && !T.style) for (let s = 30, n = 0; s < T.length - 30; s += 42, n++) if (inTown(T.px[T.idx(s)], T.pz[T.idx(s)])) put(T, s, n & 1 ? -1 : 1);
   for (const v of viewpoints) for (const d of [-1, 1]) { const s = v.s + d * (v.len / 2 - 3); if (!list.some(l => l.T === v.road && l.sd === v.side && abs(l.i * l.T.ds - s) < 12)) put(v.road, s, v.side); }
 
   for (const l of list) if (l.T?.style === 'city') obstacle(l.x, l.z, .13, .13, 0, l.y, 8); else solid(l.x, l.z, .22);
@@ -67,7 +73,8 @@ export function buildStreetLights(busy, extra = []) {
   /* --- Uzak lambaların yere vuran ışığı: yol yüzeyini izleyen şeritler, spot ışıkla aynı düşüş --- */
   const uFocus = { value: new THREE.Vector4(0, 0, 0, 100) }, pools = (() => { const pos = [], lamp = [], t = [], pw = [], idx = [], p = {}, C = 9, R = 7, CITY_LAT = [-8.15, -5.12, -5.0, -2.4, 0, 2.4, 5.0, 5.12, 8.15];
     for (const l of list) { const b = pos.length / 3; if (l.bare) { const W = l.reach || 7, n = 5; for (let a = 0; a < n; a++) for (let c = 0; c < n; c++) { const x = l.x + (c / (n - 1) - .5) * 2 * W, z = l.z + (a / (n - 1) - .5) * 2 * W; pos.push(x, l.floor(x, z) + .025, z); lamp.push(...l.lens.toArray()); t.push(l.t); pw.push(l.power || 1, l.white || 0); const k = b + a * n + c; if (a < n - 1 && c < n - 1) idx.push(k, k + n, k + 1, k + 1, k + n, k + n + 1); } continue; }
-      for (let a = -R; a <= R; a++) for (let c = 0; c < C; c++) { const T = l.T, i = T.at(l.i + a); const lat = T.curb ? CITY_LAT[c] : lerp(-T.offL[i] + .1, T.offR[i] - .1, c / (C - 1)); T.world(i, lat, .022 + (abs(lat) > 5.05 && T.curb ? T.curb : 0), p); pos.push(p.x, p.y, p.z); lamp.push(...l.lens.toArray()); t.push(l.t); pw.push(l.power || 1, l.white || 0); const k = b + (a + R) * C + c; if (a < R && c < C - 1) idx.push(k, k + 1, k + C, k + 1, k + C + 1, k + C); } }
+      const step = l.T.curb ? 2 : 1, rows = 2 * R / step + 1;                        /* sokakta lamba çoktur: leke seyrek örneklenir */
+      for (let row = 0; row < rows; row++) for (let c = 0; c < C; c++) { const a = -R + row * step, T = l.T, i = T.at(l.i + a); const lat = T.curb ? CITY_LAT[c] : lerp(-T.offL[i] + .1, T.offR[i] - .1, c / (C - 1)); T.world(i, lat, .022 + (abs(lat) > 5.05 && T.curb ? T.curb : 0), p); pos.push(p.x, p.y, p.z); lamp.push(...l.lens.toArray()); t.push(l.t); pw.push(l.power || 1, l.white || 0); const k = b + row * C + c; if (row < rows - 1 && c < C - 1) idx.push(k, k + 1, k + C, k + 1, k + C + 1, k + C); } }
     const g = new THREE.BufferGeometry(), f = (n, v, s) => g.setAttribute(n, new THREE.Float32BufferAttribute(v, s)); f('position', pos, 3); f('aPos', lamp, 3); f('aT', t, 1); f('aPw', pw, 2); g.setIndex(idx);
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { uAtmo: { value: ATMO }, uC: lampU.uLampC, uFocus, uFog: halo.material.uniforms.uFog },
       vertexShader: `attribute vec3 aPos; attribute float aT; attribute vec2 aPw; uniform vec4 uAtmo[13], uFocus; varying vec3 vL; varying float vK, vD, vWh; void main(){ vWh = aPw.y; vL = position - aPos; vK = smoothstep(aT, aT + .38, uAtmo[2].w); vK *= vK * smoothstep(uFocus.w * .62, uFocus.w, distance(aPos.xz, uFocus.xz)) * aPw.x; vec4 p = modelViewMatrix * vec4(position, 1.); vD = length(p.xyz); gl_Position = projectionMatrix * p; }`,
@@ -75,14 +82,16 @@ export function buildStreetLights(busy, extra = []) {
 
   /* --- Gerçek ışıklar --- */
   const spots = Array.from({ length: REAL }, () => { const s = new THREE.SpotLight(0xffffff, 0, RANGE, 1.18, .95, 2); s.color.copy(lampU.uLampC.value); scene.add(s, s.target); return s; }), f = new THREE.Vector3(), order = list.map(l => ({ l, d: 0 }));
+  let near = []; const seen = new THREE.Vector3(1e9, 0, 1e9);
   return { list, uH,
     /** level: 0–1 yanma derecesi. Sıra her karede kurulur; güç mesafeyle sıfıra indiği için ışık el değiştirirken sıçrama olmaz. */
     update(camera, level) {
       halo.visible = pools.visible = level > .001; halo.material.uniforms.uFog.value = scene.fog.density; const e = camera.matrixWorld.elements, on = l => smooth(l.t, l.t + .38, level) ** 2, n = hypot(e[8], e[10]) || 1, fx = -e[8] / n, fz = -e[10] / n, P = lampU.uLampP.value;
-      const sort = ahead => { f.set(camera.position.x + fx * ahead, 0, camera.position.z + fz * ahead); for (const o of order) o.d = hypot(o.l.lens.x - f.x, o.l.lens.z - f.z); order.sort((a, b) => a.d - b.d); };
+      const sort = ahead => { f.set(camera.position.x + fx * ahead, 0, camera.position.z + fz * ahead); for (const o of near) o.d = hypot(o.l.lens.x - f.x, o.l.lens.z - f.z); near.sort((a, b) => a.d - b.d); };
       if (level <= .001) { for (const s of spots) s.intensity = 0; P.fill(0); return; }
-      sort(20); const R = min(105, order[REAL].d); uFocus.value.set(f.x, 0, f.z, R);
-      spots.forEach((s, k) => { const { l, d } = order[k]; s.position.copy(l.lens); s.target.position.copy(l.aim); s.target.updateMatrixWorld(); s.intensity = POWER * (l.power || 1) * on(l) * (1 - smooth(R * .62, R, d)); if (l.white) s.color.copy(WHITE); else s.color.copy(lampU.uLampC.value); });
-      sort(90); const far = order[NEAR].d; for (let k = 0; k < NEAR; k++) { const { l, d } = order[k]; P[k * 4] = l.lens.x; P[k * 4 + 1] = l.lens.y; P[k * 4 + 2] = l.lens.z; P[k * 4 + 3] = POWER * (l.power || 1) * on(l) * (1 - smooth(far * .7, far, d)); lampU.uLampW.value[k] = l.white || 0; }
+      if (hypot(camera.position.x - seen.x, camera.position.z - seen.z) > 40) { seen.copy(camera.position); near = order.filter(o => hypot(o.l.lens.x - seen.x, o.l.lens.z - seen.z) < 420); if (near.length <= NEAR) near = order.slice(); }   // binlerce lambanın yalnız yakındakiler sıralanır
+      sort(20); const R = min(105, near[REAL].d); uFocus.value.set(f.x, 0, f.z, R);
+      spots.forEach((s, k) => { const { l, d } = near[k]; s.position.copy(l.lens); s.target.position.copy(l.aim); s.target.updateMatrixWorld(); s.intensity = POWER * (l.power || 1) * on(l) * (1 - smooth(R * .62, R, d)); if (l.white) s.color.copy(WHITE); else s.color.copy(lampU.uLampC.value); });
+      sort(90); const far = near[NEAR].d; for (let k = 0; k < NEAR; k++) { const { l, d } = near[k]; P[k * 4] = l.lens.x; P[k * 4 + 1] = l.lens.y; P[k * 4 + 2] = l.lens.z; P[k * 4 + 3] = POWER * (l.power || 1) * on(l) * (1 - smooth(far * .7, far, d)); lampU.uLampW.value[k] = l.white || 0; }
     } };
 }

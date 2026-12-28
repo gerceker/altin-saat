@@ -3,22 +3,19 @@
 import * as THREE from 'three';
 import { $, sin, cos, hypot, clamp, damp, smooth, reducedMotion } from './utils.js';
 import { track, checkpoints, START_S } from './track.js';
-import { net, roads, crossings, viewpoints, river, riverAt } from './network.js';
+import { net, roads, crossings, viewpoints } from './network.js';
 import { MODES, Car, autopilot } from './physics.js';
 import { renderer, scene, camera, uTime } from './scene.js';
 import { createTextures } from './textures.js';
 import { createSurfaces } from './surfaces.js';
 import { createEnvironment } from './environment.js';
-import { buildTerrain, getGroundHeight, gridAt, woods, coastZ } from './terrain.js';
+import { buildTerrain, getGroundHeight, gridAt, woods, updateTerrain, primeTerrain } from './terrain.js';
+import { coastDist } from './land.js';
 import { buildRoadside } from './roadside.js';
 import { buildBridges } from './bridges.js';
-import { buildRiver } from './water.js';
-import { buildHouses } from './buildings.js';
-import { buildCity } from './city.js';
-import { buildStations } from './stations.js';
-import { buildHarbor } from './harbor.js';
-import { buildSigns } from './signs.js';
-import { buildScenery, cullDistant, stats } from './scenery.js';
+import { buildTunnel, inTunnel } from './tunnel.js';
+import { buildTowns, updateTowns, primeTowns, stats as townStats } from './towns.js';
+import { buildScenery, cullDistant, primeScenery, stats } from './scenery.js';
 import { CARS, recordKey, paintKey } from './cars.js';
 import { buildCar } from './carBuilder.js';
 import { colorsOf, readLook, changeLook } from './paints.js';
@@ -40,7 +37,6 @@ import { createInput } from './input.js';
 import { createMenu } from './menu.js';
 import { loadStore, saveStore } from './store.js';
 import { createPost } from './post.js';
-import { buildDetails } from './details.js';
 import { createPace, EASE } from './pace.js';
 import { splash } from './splash.js';
 import { music } from './music.js';
@@ -49,6 +45,7 @@ import { createGamepad } from './gamepad.js';
 import { fetchSound, CLIPS } from './sounds.js';
 import { createReflections, DETAIL_LAYER } from './reflections.js';
 import { buildStreetLights, REAL } from './streetlights.js';
+import { buildTraffic } from './trafik.js';
 import { createRain } from './rain.js';
 import { createCarLights } from './carlights.js';
 import { createWeather } from './weather.js';
@@ -82,9 +79,9 @@ const LOAD = { f40: loadF40, sf90: loadSF90, rx7: loadRX7, charger: loadCharger,
 await progress('DOKULAR HAZIRLANIYOR...', .12, .2); const textures = createTextures();
 await progress('YÜZEYLER İŞLENİYOR...', .2, .28); Object.assign(textures, createSurfaces());
 await progress('HARİTA YÜKLENİYOR...', .28, .42);
-const env = createEnvironment(), { sky, placeSun } = env, groundMat = buildTerrain(textures), { flagMats, road } = buildRoadside(textures, groundMat); buildRiver(textures, groundMat); buildBridges(textures);
-const garden = buildHouses(textures); await progress('ŞEHİR KURULUYOR...', .42, .52); const city = buildCity(textures, groundMat, garden), stations = buildStations(textures, garden), harbor = buildHarbor(), extraLamps = [...city.lamps, ...stations.lamps, ...harbor.lamps]; compileAhead(); await progress('ORMANLAR EKİLİYOR...', .52, .62); const kit = buildScenery(textures, garden);
-const busy = buildDetails(kit); buildSigns(); const lamps = buildStreetLights(busy, extraLamps); camera.layers.enable(DETAIL_LAYER); compileAhead();
+const env = createEnvironment(), { sky, placeSun } = env, groundMat = buildTerrain(textures), { flagMats, road, busy } = buildRoadside(textures, groundMat); buildBridges(textures); await buildTunnel(); compileAhead();
+await progress('ŞEHİRLER KURULUYOR...', .42, .52); await buildTowns(textures); compileAhead();
+await progress('ORMANLAR EKİLİYOR...', .52, .62); buildScenery(textures); const lamps = buildStreetLights(busy); await buildTraffic(lamps.list); camera.layers.enable(DETAIL_LAYER); compileAhead();
 await progress('ARAÇLAR ISINIYOR...', .62, .66); const waiting = setInterval(() => { if (share() < 1) { splash.say('ARAÇLAR İNDİRİLİYOR...'); splash.at(.62 + .16 * share()); } }, 200), list = await files, models = Object.fromEntries(Object.keys(LOAD).map((id, i) => [id, list[i]])); clearInterval(waiting); if (models.f40) Object.assign(CARS.f40, F40_LOOK); for (const id in models) CARS[id].off = id !== 'f40' && !models[id];
 const carView = buildCar(models), skids = createSkids(), smoke = createSmoke(), rainFx = createRain(), carLights = createCarLights(carView), reflections = createReflections(sky, carView), rivalView = createRivalView(carView), raceKit = createRaceKit();
 
@@ -108,7 +105,7 @@ function easeOff() { const to = settings.quality === 'auto' && below[levelId()];
 
 /* --- Oyun modu: serbest sürüş ya da yarış --- */
 const race = createRace(car, {
-  place() { skids.cut(); rainFx.clear(); rig.snap(); },
+  place() { prime(); skids.cut(); rainFx.clear(); rig.snap(); },
   count(n) { raceHud.count(n); audio.tone(440, .16); }, go() { raceHud.count(0); audio.tone(880, .55, .26); },
   gate(n, all) { hud.message(`Kontrol noktası ${n}/${all}`, gapText(), '', 1.5); }, next(g) { raceKit.next(g); if (hud.radar.race) hud.radar.race.next = g; },
   lap(n, t, best) { keepLap(); hud.message(n === race.laps - 1 ? 'Son tur' : `Tur ${n + 1}/${race.laps}`, `${fmt(t)}${best ? ', en iyi turun' : ''}`, best ? 'record' : '', 2.8); },
@@ -160,7 +157,9 @@ const beacon = createBeacon(), atlas = createMap(car, { walker: () => foot.on ? 
   teleport(road, s, lat = null, name = road.name) { showMap(false); place(road, s, lat ? Math.sign(lat) : 1, lat); if (foot.on) { foot.recall(); foot.lock(); } stopLap(); hud.message(name, `Rakım ${Math.round(car.y)} m`, '', 1.8); } });
 function showMap(open, peek = false) { if (open === atlas.open || open && !peek && game.view !== 'drive') return; if (open) atlas.show(); else atlas.hide(); $('sky').hidden = open; input.clear(); if (open) foot.unlock(); else if (game.view === 'drive') { document.activeElement?.blur(); foot.lock(); } }
 /** Aracı bir yola koyar; ekrandaki iz, sprey ve kamera yeni yere uyarlanır. */
-function place(road, s, dir, lat = null) { car.reset(s, road, dir, lat); game.road = car.q.road; game.away = 0; lap.sync(track.query(car.x, car.z, -1, {}).s); skids.cut(); rainFx.clear(); rig.snap(); }
+function place(road, s, dir, lat = null) { car.reset(s, road, dir, lat); game.road = car.q.road; game.away = 0; lap.sync(track.query(car.x, car.z, -1, {}).s); prime(); skids.cut(); rainFx.clear(); rig.snap(); }
+/** Aracın çevresindeki arazi ve bitki örtüsü hemen kurulur; ışınlanınca boşluk görünmez. */
+function prime() { primeTerrain(car); primeScenery(car); primeTowns(car); }
 /** Ana yoldan ayrılınca ya da ışınlanınca süren tur sayılmaz; çizgiden yeniden başlar. */
 function stopLap() { const was = lap.running; lap.arm(track.query(car.x, car.z, -1, {}).s); hud.paintProgress(); highlightGate(); return was; }
 
@@ -287,10 +286,9 @@ async function loadSounds() { for (const id of [settings.car, ...Object.keys(CLI
 function woodsNear(x, z) { let s = 0; for (const [r, k] of [[0, 1], [30, 1], [60, .7], [90, .4]]) for (let i = 0; i < (r ? 6 : 1); i++) s = Math.max(s, k * gridAt(woods, x + cos(i * 1.047 + r) * r, z + sin(i * 1.047 + r) * r)); return smooth(.18, .7, s); }
 
 /** Kuşların yaşam alanı payları: orman, bozkır, kıyı (denize 180 m'den yakın) ve kasaba (bina arası yollar). */
-function habitat(x, z, forest) { const coast = smooth(180, 60, coastZ(x) - z), town = car.q.road.style === 'city' ? 1 : 0, open = 1 - forest; return { forest, coast, town: town * open, steppe: open * (1 - town) * (1 - coast * .6) }; }
+function habitat(x, z, forest) { const coast = smooth(180, 60, coastDist(x, z)), town = car.q.road.style === 'city' ? 1 : 0, open = 1 - forest; return { forest, coast, town: town * open, steppe: open * (1 - town) * (1 - coast * .6) }; }
 
 /* --- Ana döngü --- */
-const floorAt = (x, z) => getGroundHeight(x, z);
 const STEP = 1 / 240, MAX_FRAME = .1, focus = new THREE.Vector3();            // sabit adım; takılmada en fazla 0,1 s telafi edilir
 let last = performance.now(), acc = 0, clock = 0, tick = 0, still = 0;
 /** Yakında hızla hareket eden bir şey yoksa gölge haritası iki karede bir çizilir; hareket varken gölge arabanın gerisinde kalıp titrerdi. */
@@ -307,7 +305,7 @@ function frame(now) {
       if (playing && !race.active && car.q.road === track) { const ev = lap.update(STEP, car.q.s); if (ev) { hud.lapEvent(ev); highlightGate(); } }
     }
     if (!Number.isFinite(car.x + car.z + car.yaw + car.vx + car.yawRate)) place(track, lap.prevS || START_S, 1);   // emniyet
-    skids.update(car); smoke.update(car, dt); harbor.cones.update(car, dt * game.flow, floorAt); car.hit = damp(car.hit, 0, 7, dt); car.thump = damp(car.thump, 0, 26, dt); audio.near = smooth(70, 6, riverAt(foot.on ? foot.me.x : car.x, foot.on ? foot.me.z : car.z).d);
+    skids.update(car); smoke.update(car, dt); car.hit = damp(car.hit, 0, 7, dt); car.thump = damp(car.thump, 0, 26, dt);
     if (playing) { if (foot.update(dt * game.flow)) seated(); if (race.active) race.update(dt * game.flow, weather.wet); else roam(dt); }
     if (game.podium > 0 && (game.podium -= dt) <= 0) { rig.orbit = 0; rig.set(rig.mode, 'garage'); raceHud.results(true); }
   }
@@ -319,11 +317,11 @@ function frame(now) {
     hud.update(game.hold ? 0 : dt, walking ? foot.me : null); { const off = !walking && car.engine === 'off' ? 'Motoru Çalıştır [K]' : '', more = race.active ? '' : foot.prompt(); hud.prompt(atlas.open ? '' : [off, more].filter(Boolean).join(', ')); } if (race.active) { hud.radar.race.rivals = race.rivals.map(r => ({ x: r.x, z: r.z, color: race.color(r) })); raceHud.update(dt); }
   }
   if (tick % 15 === 0) { const w = walking ? foot.me : car; audio.woods = woodsNear(w.x, w.z); audio.place = habitat(w.x, w.z, audio.woods); audio.day = 1 - smooth(.35, .8, weather.sky.dark); }
-  if (tick++ % 6 === 0) cullDistant(camera.position);
+  updateTerrain(camera.position); updateTowns(camera.position); if (tick++ % 6 === 0) cullDistant(camera.position);
   still = calmScene() ? still + 1 : 0; renderer.shadowMap.autoUpdate = still < 3 || tick % 2 === 0; reflections.update(); post.render(dt, reducedMotion || !playing || walking ? 0 : smooth(28, 85, car.speed) * .06);
   pace.tick(performance.now() - began); const fps = post.measure(raw, f => playing && !game.hold && clock > 4 ? pace.judge(f) : ''); if (fps) { game.fps = fps; hud.setFps(fps); } if (logger.on) logger.end(now, raw, began);
 }
-await progress('YAPAY ZEKA HAZIRLANIYOR...', .8, .97, 5000); camera.fov = 45; carView.sync(car, 1, 0, 0); await Promise.all([warmUp(), planRoutes()]); menu.prime(false); await atlas.prime(); rig.set(0, 'menu'); fitCar(CARS[settings.car]); apply(); panel.place(false); menu.ready(); splash.finish(); loadSounds(); syncPlay(); highlightGate();
-window.__game = { pace, post, env, view, reflections, setQuality, LEVELS, car, game, lap, track, checkpoints, camera, renderer, scene, carView, settings, store, rig, Car, CARS, setCar, MODES, autopilot, GameAudio, LapTimer, audio, weather, net, roads, crossings, viewpoints, river, stats, atlas, showMap, race, raceKit, rivalView, startRace, endRace, menu, launch, depart, splash, music, logger, pad, input, hud, raceHud, toMenu, foot, swap, getGroundHeight };   // konsoldan inceleme ve test için
+await progress('YAPAY ZEKA HAZIRLANIYOR...', .8, .97, 5000); camera.fov = 45; carView.sync(car, 1, 0, 0); prime(); await Promise.all([warmUp(), planRoutes()]); menu.prime(false); await atlas.prime(); rig.set(0, 'menu'); fitCar(CARS[settings.car]); apply(); panel.place(false); menu.ready(); splash.finish(); loadSounds(); syncPlay(); highlightGate();
+window.__game = { pace, post, env, view, reflections, setQuality, LEVELS, car, game, lap, track, checkpoints, camera, renderer, scene, carView, settings, store, rig, Car, CARS, setCar, MODES, autopilot, GameAudio, LapTimer, audio, weather, net, roads, crossings, viewpoints, updateTerrain, primeTerrain, primeScenery, stats, atlas, showMap, race, raceKit, rivalView, startRace, endRace, menu, launch, depart, splash, music, logger, pad, input, hud, raceHud, toMenu, foot, swap, getGroundHeight, townStats, primeTowns };   // konsoldan inceleme ve test için
 logger.init(window.__game); logger.onChange = on => { $('rec').textContent = on ? 'Kaydı bitir' : 'Kaydı başlat'; }; $('rec').addEventListener('click', () => { logger.toggle(); $('prefsClose').click(); });
 requestAnimationFrame(frame);

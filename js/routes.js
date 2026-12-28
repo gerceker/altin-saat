@@ -3,21 +3,22 @@
 import { PI, sin, cos, abs, min, max, hypot, sqrt, atan2, clamp, lerp, smooth, wrapPi, mod } from './utils.js';
 import { net, roads } from './network.js';
 import { track, START_S } from './track.js';
+import { WX, WZ } from './plan.js';
 import { obstaclesAt } from './obstacles.js';
 
-const end = id => roads[id].length, L0 = track.length, FROM = 3830;
+const end = id => roads[id].length, L0 = track.length;
+/** Yolun, plandaki resim noktasına en yakın yeri (m). */
+const at = (id, px, py) => roads[id].query(WX(px), WZ(py), -1, {}).s;
 /** Parçalar: [yol, başlangıç, bitiş] (m). Bitiş küçükse yol ters yönde gidilir. İlk parçanın başı başlangıç çizgisidir. */
 export const ROUTES = [
-  { id: 'kisa', name: 'Kısa', title: 'Kordon Turu', note: 'Kordon ve şehir sokakları. Dik köşeler, kısa düzlükler.', km: 1.5, gates: 5,
-    legs: () => [[8, 150, 320], [11, 0, 100], [7, 320, 480], [12, 100, 200], [6, 480, 160], [10, 200, 300], [5, 160, 0], [9, 300, 0], [8, 0, 150]] },
-  { id: 'uzun', name: 'Uzun', title: 'Büyük Tur', note: 'Kıyı Yolu, şehir, liman, otoyol, yayla ve dağ geçidi tek turda.', km: 11.4, gates: 12,
-    legs: () => [[0, START_S, 800], [3, 0, 645], [14, 0, end(14)], [7, 0, 160], [10, 100, 0], [8, 160, 480], [12, 0, 100], [7, 480, 640], [17, 0, end(17)], [4, 2273, end(4)], [18, 0, end(18)], [0, 1813, L0 + START_S]] },
-  { id: 'engebeli', name: 'Engebeli', title: 'Zirve Tırmanışı', note: 'Dere Yolu, sığ geçit, taş köprü ve Zirve Yolu. Sürekli iniş çıkış.', km: 5.1, gates: 8,
-    legs: () => [[0, START_S, 521], [1, 0, end(1)], [0, 2268, 2836], [2, 0, end(2)], [0, 3071, L0 + START_S]] },
-  { id: 'hizli', name: 'Hızlı', title: 'O-55 Halkası', note: 'Otoyol düzlükleri ve geniş virajlar; dönüş Tepe Yolu üzerinden.', km: 6.5, gates: 8,
-    legs: () => [[4, 900, 5337], [16, end(16), 0], [5, 320, 0], [15, 0, end(15)], [4, 630, 900]] },
-  { id: 'mercan', name: 'Mercan', title: 'Mercan Halkası', note: 'Yalıyarlar, kemerli köprü, köy düzlüğü ve Kartal Geçidi: en uzun parkur.', km: 12.3, gates: 12,
-    legs: () => { const at = (x, z) => roads[4].query(x, z, -1, {}).s; return [[19, FROM, end(19)], [20, 0, end(20)], [4, at(3880, -775), at(3562, -262)], [19, 0, FROM]]; } },
+  { id: 'korfez', name: 'Körfez', title: 'Körfez Turu', note: 'Varol Köprüsü, Yenişehir kıyısı ve Taşlı kavşağı. Kısa ve geniş.', km: 7.2, gates: 8,
+    legs: () => [[1, 0, at(1, 705, 601)], [2, end(2), 0], [0, at(0, 861, 502), at(0, 806, 832)]] },
+  { id: 'salsa', name: 'Salsa', title: 'Göl Turu', note: 'Salsa Gölü çevresi ve Gölcük dönüşü. Virajlı yol.', km: 8.0, gates: 8,
+    legs: () => [[5, 0, end(5)], [3, at(3, 408, 281), 0], [0, at(0, 455, 186), L0 + at(0, 566, 133)]] },
+  { id: 'bati', name: 'Batı', title: 'İki Ada Turu', note: 'Sarı Selim ve 1 Nisan köprüleri, iki sahil yolu.', km: 11.0, gates: 12,
+    legs: () => [[4, 0, end(4)], [1, end(1), at(1, 527, 545)], [3, at(3, 527, 545), 0], [0, at(0, 455, 186), at(0, 262, 269)]] },
+  { id: 'cevre', name: 'Çevre', title: 'Büyük Çevre', note: 'Bütün adaları dolaşan ana yol: beş dakikayı geçen uzun tur.', km: 24.8, gates: 18,
+    legs: () => [[0, START_S, L0 + START_S]] },
 ];
 export const routeOf = id => ROUTES.find(r => r.id === id) || ROUTES[0];
 
@@ -51,7 +52,7 @@ function build(def) {
   const blocks = [], L = def.legs(), far = (x, z) => { let b = 1e9; for (let i = 0; i < N; i += 2) b = min(b, (x - px[i]) ** 2 + (z - pz[i]) ** 2); return sqrt(b); };
   for (let k = 0; k < L.length; k++) { const [ia, a, b] = L[k], [ib, c, d] = L[(k + 1) % L.length]; if (ia === ib) continue; const A = roads[ia], B = roads[ib], da = b > a ? 1 : -1, db = d > c ? 1 : -1, i0 = A.at(Math.round(b / A.ds)), j0 = B.at(Math.round(c / B.ds)), turn = wrapPi(B.yaw[B.at(j0 + db * 8)] + (db < 0 ? PI : 0) - A.yaw[A.at(i0 - da * 4)] - (da < 0 ? PI : 0)), dir = turn > 0 ? 1 : -1;
     /* Yolun kendi devamı, yoksa düz karşıya uzanan bir başka yol, yoksa varılan yolun öbür ucu */
-    const ways = [[A, i0, da]]; if (abs(turn) > .5) ways.push([B, j0, -db]); if (ia > 4 || ib > 4) for (const r of roads) if (r !== A && r !== B && r.gap(A.px[i0], A.pz[i0]) < 5) { const e = r.query(A.px[i0], A.pz[i0], -1, {}); if (abs(e.lat) < 3 && !e.over) ways.push([r, e.i, 1], [r, e.i, -1]); }
+    const ways = [[A, i0, da]]; if (abs(turn) > .5) ways.push([B, j0, -db]); for (const r of roads) if (r !== A && r !== B && r.gap(A.px[i0], A.pz[i0]) < 5) { const e = r.query(A.px[i0], A.pz[i0], -1, {}); if (abs(e.lat) < 3 && !e.over) ways.push([r, e.i, 1], [r, e.i, -1]); }
     for (const [r, from, step] of ways) for (let n = 3; n < 45; n++) { const i = from + step * n; if (!r.closed && (i < 0 || i >= r.N)) break; const j = r.at(i), two = r.style === 'highway' && r.hw + r.padR[j] > 9, l = two ? step * 5.8 : 0, x = r.px[j] - r.tz[j] * l, z = r.pz[j] + r.tx[j] * l; if (far(x, z) < 10.5) continue;
       if (!blocks.some(o => hypot(o.x - x, o.z - z) < 12)) blocks.push({ x, z, y: r.py[j] + r.bank[j] * l, yaw: r.yaw[j] + (step < 0 ? PI : 0), half: two ? 4.8 : min(r.paved[j], r.hw), dir: r === A ? dir : 0, h: r.base + j }); break; } }
   /* Sürülebilir genişlik: asfaltın, ayırıcının ya da bir engelin bittiği yere kadar iki yana yoklanır */

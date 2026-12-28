@@ -1,6 +1,8 @@
 /* Yol koridorunun içindeki katı nesneler (direk, pompa, konteyner, kolon, duvar): yönlü kutular, 16 m'lik hücrelerde. Araba fiziği ve yaya aynı listeyi okur; sahneyi bilmez. */
 import { sin, cos, abs, floor, hypot, sign } from './utils.js';
 
+/** Üstünde yürünen yapılar (rıhtım, iskele, mendirek): { x0, x1, z0, z1, y } */
+export const decks = [];
 const CELL = 16, cells = new Map(), key = (i, j) => i * 4096 + j, NONE = [];
 /** @param hx, hz yarı ölçüler (m), yaw dünya açısı; y taban yüksekliği, h boy: üst geçitteki araç alttaki ayağa çarpmaz */
 export function obstacle(x, z, hx, hz, yaw = 0, y = 0, h = 4) {

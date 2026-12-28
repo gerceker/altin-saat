@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Altın Saat: Sahil Geçidi</title>
-<meta name="claude:search" content="Tarayıcıda çalışan 3D araba sürüş oyunu. Öğleden sonra ışığında sahil ve dağ yolundan geçen kapalı bir parkurda, tali yollarda, otoyolda, şehirde ve limanda Ferrari F40, Ferrari SF90 XX Stradale, Mazda RX-7, 1969 Dodge Charger, Dodge Viper SRT10, Chevrolet Corvette Z06, Ferrari 360 Modena, Mazda RX-8 ya da Aston Martin DB11 sürülür; dere, köprüler, seyir tepeleri, ormanlar ve tam ekran harita vardır; arabadan inip birinci şahıs yürüyerek gezilir; istenirse kendi GLB araç modelin yüklenir. Yağmurlu hava ve ıslak yol, 24 saatlik gün döngüsü, sokak lambaları, Comfort, Sport ve Drift sürüş modları, renk, desen ve kaplama galerisi, süspansiyon yüksekliği, sentetik motor sesi, radar, tur ve sektör süreleri vardır. Serbest sürüş ve yarış modu: dört parkur, en fazla on yarışçı. Forza benzeri yarış, driving game, racing simulator, Three.js.">
+<meta name="claude:search" content="Tarayıcıda çalışan 3D araba sürüş oyunu. Öğleden sonra ışığında köprülerle bağlı dağlık adalarda, sahil yollarında ve 25 km'lik çevre yolunda Ferrari F40, Ferrari SF90 XX Stradale, Mazda RX-7, 1969 Dodge Charger, Dodge Viper SRT10, Chevrolet Corvette Z06, Ferrari 360 Modena, Mazda RX-8 ya da Aston Martin DB11 sürülür; uzun köprüler, göl, ormanlar ve tam ekran harita vardır; arabadan inip birinci şahıs yürüyerek gezilir; istenirse kendi GLB araç modelin yüklenir. Yağmurlu hava ve ıslak yol, 24 saatlik gün döngüsü, sokak lambaları, Comfort, Sport ve Drift sürüş modları, renk, desen ve kaplama galerisi, süspansiyon yüksekliği, sentetik motor sesi, radar, tur ve sektör süreleri vardır. Serbest sürüş ve yarış modu: dört parkur, en fazla on yarışçı. Forza benzeri yarış, driving game, racing simulator, Three.js.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Semi+Condensed:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
@@ -83,7 +83,7 @@
   <div id="atlasPick" hidden><b id="atlasPlace"></b><span id="atlasNote"></span><div><button id="atlasGo" type="button">Konuma ışınlan</button><button id="atlasMark" type="button">Hedef işaretle</button></div></div>
   <div id="atlasZoom" role="group" aria-label="Yakınlık"><button id="atlasIn" type="button" aria-label="Yakınlaş">+</button><button id="atlasOut" type="button" aria-label="Uzaklaş">−</button><button id="atlasMe" type="button">Araca git</button><button id="atlasAll" type="button">Tümü</button></div>
   <div id="atlasRoutes" role="group" aria-label="Parkur önizlemesi"></div>
-  <div id="atlasBar"><ul id="atlasKey"><li><i style="background:#fff6dd"></i>Ana tur</li><li><i style="background:#f0a03c"></i>Otoyol</li><li><i style="background:#ffd9a0"></i>Tali yol</li><li><i style="background:#d9a066"></i>Yayla yolu</li><li><i style="background:#f4f1e8"></i>Sokak</li><li><i style="background:#4f9cc4"></i>Dere</li><li><i class="box" style="background:#5c7c4e"></i>Orman</li><li><i class="box" style="background:#bcb284"></i>Bozkır</li></ul><p class="forKeys">Bir yere ya da ikona tıkla. Sürükle, tekerlekle yakınlaş.</p><p class="forPad" id="atlasPad"></p><button id="atlasUnmark" type="button" hidden>Hedefi kaldır</button><button id="atlasClose" type="button">Kapat (M)</button></div>
+  <div id="atlasBar"><ul id="atlasKey"><li><i style="background:#fff6dd"></i>Ana tur</li><li><i style="background:#f0a03c"></i>Otoyol</li><li><i style="background:#ffd9a0"></i>Tali yol</li><li><i class="box" style="background:#5c7c4e"></i>Orman</li><li><i class="box" style="background:#bcb284"></i>Bozkır</li></ul><p class="forKeys">Bir yere ya da ikona tıkla. Sürükle, tekerlekle yakınlaş.</p><p class="forPad" id="atlasPad"></p><button id="atlasUnmark" type="button" hidden>Hedefi kaldır</button><button id="atlasClose" type="button">Kapat (M)</button></div>
 </div>
 
 <div id="menu" class="load" data-step="car" data-play="free">
@@ -120,7 +120,7 @@
       <h1>Nasıl süreceksin?</h1>
       <div id="kinds">
         <button type="button" data-play="free"><img src="img/mode-free.webp" alt="" width="640" height="300"><span><b>Serbest Sürüş</b><small>Açık haritada gez, arabadan inip yürü, benzin istasyonlarına ve seyir noktalarına uğra.</small></span></button>
-        <button type="button" data-play="race"><img src="img/mode-race.webp" alt="" width="640" height="300"><span><b>Yarış</b><small>Beş parkur, en çok dokuz rakip. Tur sayısını ve rakip zorluğunu sen belirle.</small></span></button>
+        <button type="button" data-play="race"><img src="img/mode-race.webp" alt="" width="640" height="300"><span><b>Yarış</b><small>Dört parkur, en çok dokuz rakip. Tur sayısını ve rakip zorluğunu sen belirle.</small></span></button>
       </div>
       <button class="btn back" type="button"><span aria-hidden="true">←</span> Araç</button>
     </section>
@@ -177,6 +177,8 @@
     <section><h2>Genel</h2><dl><div><dt>G / Esc</dt><dd>Garaj, duraklat</dd></div><div><dt>M</dt><dd>Harita</dd></div><div><dt>N</dt><dd>Radar / tüm yollar</dd></div><div><dt>V</dt><dd>Ses</dd></div><div><dt>H</dt><dd>Hava *</dd></div><div><dt>T</dt><dd>Saat *</dd></div><div><dt>P</dt><dd>Boya rengi *</dd></div></dl></section>
     <section><h2>Yaya</h2><dl><div><dt>F</dt><dd>İn, bin *</dd></div><div><dt>WASD</dt><dd>Yürü</dd></div><div><dt>Shift</dt><dd>Koş</dd></div><div><dt>Space</dt><dd>Zıpla</dd></div><div><dt>Fare</dt><dd>Bak</dd></div></dl></section>
   </div><p>* Yarışta kapalıdır.</p>
+  <p>Tünel modelleri (Sketchfab, CC BY 4.0, küçültülmüş): “Exit Sign” ZachWilkins1997, “Ventilation” Bluenoseddonkey, “Ventilation Duct” Gunnar Correa.</p>
+  <p>Trafik levhaları (Sketchfab, CC BY 4.0): “Traffic Signs (20+ Assets) / Game Ready”, murattd3v.</p>
 </dialog>
 <dialog id="padBind" aria-labelledby="padAsk"><p id="padStep"></p><h1 id="padAsk" role="status"></h1><p>Koldaki tuşa bas ya da çubuğu sonuna kadar it, sonra bırak.</p><div><button id="padSkip" class="btn" type="button">Atla</button><button id="padCancel" class="btn" type="button">Vazgeç</button></div></dialog>
 

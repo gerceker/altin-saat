@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PI, sin, cos, abs, max, min, rng } from './utils.js';
-import { crossings, viewpoints, riverAt } from './network.js';
+import { crossings, viewpoints } from './network.js';
 import { obstacle } from './obstacles.js';
 import { addMesh, scene } from './scene.js';
 import { ribbon } from './ribbon.js';
@@ -29,12 +29,12 @@ export function buildBridges({ masonry }) {
     const deck = addMesh(ribbon(T, P.length, (i, j) => [P[j][0] * (off(i, P[j][0]) + P[j][1]), P[j][2], 0], range).toNonIndexed(), concrete, true); deck.geometry.computeVertexNormals();
     /* Çelik küpeşte: iki boru ve dikmeler */
     for (const sd of [-1, 1]) for (const [up, r] of [[1.12, .045], [.94, .028]]) addMesh(ribbon(T, 5, (i, j) => { const a = j / 4 * 2 * PI; return [sd * (off(i, sd) + .33) + sin(a) * r, up + cos(a) * r, 0]; }, range), steel, true);
-    for (let i = c.i0; i <= c.i1; i++) for (const sd of [-1, 1]) { const p = T.world(i, sd * (off(i, sd) + .33), .95, {}); solid.push([new THREE.BoxGeometry(.05, .40, .05).applyMatrix4(at(p, T.yaw[i])), steel]); }
+    for (let i = c.i0; i <= c.i1; i += 2) for (const sd of [-1, 1]) { const p = T.world(i, sd * (off(i, sd) + .33), .95, {}); solid.push([new THREE.BoxGeometry(.05, .40, .05).applyMatrix4(at(p, T.yaw[i])), steel]); }
     /* Orta ayaklar: su yatağının dışına gelecek biçimde; ayak dibinde geniş temel */
-    if (c.sea) arch(c, T, H, (geo, i) => { const q = T.world(i, 0, 0, {}); solid.push([geo.applyMatrix4(at({ x: q.x, y: 0, z: q.z }, T.yaw[i])), concrete]); });
-    const n = c.sea ? 1 : c.over ? 2 : max(1, Math.round((c.i1 - c.i0) * T.ds / (tall ? 24 : 15))); for (let k = 1; k < n; k++) { const i = Math.round(c.i0 + (c.i1 - c.i0) * k / n), y = T.py[i] - H - .25, p = T.world(i, 0, 0, {}), g = min(gridAt(heights, p.x, p.z), riverAt(p.x, p.z).y) - 1.5, h = y - g, W = T.hw * 2; if (h < 1.2) continue; if (c.over) { const q = c.over.query(p.x, p.z, -1, {}), l = abs(q.lat); if (l > 1 && l < c.over.hw + 2.2) continue; if (l <= 1) obstacle(p.x, p.z, .75, 4.6, c.over.yaw[q.i], q.y, 5.5); }
+    if (c.arch) arch(c, T, H, (geo, i) => { const q = T.world(i, 0, 0, {}); solid.push([geo.applyMatrix4(at({ x: q.x, y: 0, z: q.z }, T.yaw[i])), concrete]); });
+    const n = c.arch ? 1 : max(1, Math.round((c.i1 - c.i0) * T.ds / 42)); for (let k = 1; k < n; k++) { const i = Math.round(c.i0 + (c.i1 - c.i0) * k / n), y = T.py[i] - H - .25, p = T.world(i, 0, 0, {}), bed = gridAt(heights, p.x, p.z), g = bed - 1.5, h = y - g, W = T.hw * 2; if (h < 1.2) continue;
       const put = (geo, x, yy) => solid.push([geo.translate(x, yy, 0).applyMatrix4(at({ x: p.x, y: 0, z: p.z }, T.yaw[i])), concrete]);
-      put(new THREE.BoxGeometry(W, .8, 1.5), 0, y - .35); for (const x of tall ? [-W * .27, W * .27] : [-W * .32, 0, W * .32]) { block(p.x + cos(T.yaw[i]) * x, p.z - sin(T.yaw[i]) * x, tall ? 1.1 : .5); put(new THREE.CylinderGeometry(tall ? .72 : .42, tall ? .92 : .42, h, 18), x, g + h / 2); put(new THREE.CylinderGeometry(tall ? 1.7 : .8, tall ? 2.0 : 1.0, 1.6, 18), x, g + 1.6); } if (tall && h > 9) put(new THREE.BoxGeometry(W * .54, .7, .9), 0, y - h * .45); }
+      put(new THREE.BoxGeometry(W, .8, 1.5), 0, y - .35); if (bed < 0) put(new THREE.BoxGeometry(W * .82, 1.5, 4.2), 0, .15); /* su çizgisindeki ayak başlığı */ for (const x of tall ? [-W * .27, W * .27] : [-W * .32, 0, W * .32]) { block(p.x + cos(T.yaw[i]) * x, p.z - sin(T.yaw[i]) * x, tall ? 1.1 : .5); put(new THREE.CylinderGeometry(tall ? .72 : .42, tall ? .92 : .42, h, 18), x, g + h / 2); put(new THREE.CylinderGeometry(tall ? 1.7 : .8, tall ? 2.0 : 1.0, 1.6, 18), x, g + 1.6); } if (tall && h > 9) put(new THREE.BoxGeometry(W * .54, .7, .9), 0, y - h * .45); }
     /* Kenar ayakları: dolgunun bittiği yerde tabliyeyi taşıyan duvar */
     for (const i of [c.i0, c.i1]) { const y = T.py[i], w = off(i, 1) + off(i, -1) + .9, p = T.world(i, (off(i, 1) - off(i, -1)) / 2, 0, {}), d = 3.6 + min(c.gap * .25, 4); solid.push([new THREE.BoxGeometry(w, d, 1.6).translate(0, y - .55 - d / 2, 0).applyMatrix4(at({ x: p.x, y: 0, z: p.z }, T.yaw[i])), concrete]);
       for (const sd of [-1, 1]) { const q = T.world(i, sd * (off(i, sd) + .24), 0, {}); solid.push([new THREE.BoxGeometry(.62, 1.35, 1.1).translate(0, .42, 0).applyMatrix4(at(q, T.yaw[i])), concrete]); } }
@@ -42,7 +42,7 @@ export function buildBridges({ masonry }) {
 
   /* --- Seyir cepleri --- */
   const r = rng(71), wall = new THREE.MeshStandardMaterial({ map: masonry?.map || null, normalMap: masonry?.normal || null, color: masonry ? 0xffffff : 0x9a9080, roughness: .95 }), cap = weather(new THREE.MeshStandardMaterial({ color: 0xa39b8a, roughness: .9 }), { amp: .3 }), wood = weather(new THREE.MeshStandardMaterial({ color: 0x6d5139, roughness: .85 }), { amp: .4, freq: 1.4 });
-  for (const v of viewpoints) { const T = v.road, sd = v.side, off = sd > 0 ? T.offR : T.offL, pad = sd > 0 ? T.padR : T.padL, half = Math.round((v.len / 2 + 14) / T.ds), rg = { from: v.i - half, to: v.i + half }, big = T.name === 'Zirve Yolu', parts = { [0]: [], [1]: [], [2]: [] };
+  for (const v of viewpoints) { const T = v.road, sd = v.side, off = sd > 0 ? T.offR : T.offL, pad = sd > 0 ? T.padR : T.padL, half = Math.round((v.len / 2 + 14) / T.ds), rg = { from: v.i - half, to: v.i + half }, big = !!v.big, parts = { [0]: [], [1]: [], [2]: [] };
     if (T.closed === false) { rg.from = max(rg.from, 1); rg.to = min(rg.to, T.N - 2); }
     /* Taş korkuluk duvarı */
     const W = [[-.02, -.6], [0, .72], [.36, .72], [.38, -2.6]], order = sd > 0 ? W : W.slice().reverse(); let run = 0; addMesh(ribbon(T, 4, (i, j, n) => { run = (n - rg.from) * T.ds; const [d, up] = order[j]; return [sd * (off[i] + d), up, [0, .55, .72, 1.6][sd > 0 ? j : 3 - j], run / 2.2]; }, rg).toNonIndexed(), wall, true).geometry.computeVertexNormals();
@@ -60,6 +60,6 @@ export function buildBridges({ masonry }) {
     [cap, wood, steel].forEach((mat, k) => { if (parts[k].length) addMesh(mergeGeometries(parts[k]), mat, true).layers.enable(DETAIL_LAYER); }); }
 }
 /** Koridorda bir nokta korkuluklu köprünün ya da seyir duvarının üstünde mi (çelik bariyer çizilmez)? */
-export function walled(T, i, sd) { return T.span[i] === 1 || T.rail[sd > 0 ? 1 : 0][i] && viewpoints.some(v => v.road === T && v.side === sd && abs(i - v.i) * T.ds < v.len / 2 + 13); }
+export function walled(T, i, sd) { return T.span[i] === 1 || !!T.tunnel?.[i] || T.rail[sd > 0 ? 1 : 0][i] && viewpoints.some(v => v.road === T && v.side === sd && abs(i - v.i) * T.ds < v.len / 2 + 13); }
 /** Köprünün yakınında kılavuz direği, levha ve lamba koyulmayacak yerler. */
-export const nearDeck = (T, i, pad = 6) => crossings.some(c => c.road === T && c.type === 1 && i >= c.i0 - pad && i <= c.i1 + pad);
+export const nearDeck = (T, i, pad = 6) => T.tunnel && (T.tunnel[i] || T.tunnel[T.at(i + pad)] || T.tunnel[T.at(i - pad)]) || crossings.some(c => c.road === T && c.type === 1 && i >= c.i0 - pad && i <= c.i1 + pad);
