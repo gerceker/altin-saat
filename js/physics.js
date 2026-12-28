@@ -174,7 +174,7 @@ export class Car {
       const w = W[i], st = w.front ? this.steer : 0, ss = sin(st), sc = cos(st);
       // Zemin: 0 asfalt, 1 bordür, 2 çim/toprak arazi, 3 toprak köy yolu
       w.px = this.x + cs * w.x - sn * w.f; w.pz = this.z - sn * w.x - cs * w.f;
-      net.query(w.px, w.pz, this.hint, w.q); w.py = w.q.y;
+      net.query(w.px, w.pz, this.hint, w.q, this.y); w.py = w.q.y;
       const over = abs(w.q.lat) - w.q.edge; w.water = over < 3 && w.q.water ? clamp(w.q.water - w.py, 0, .3) : 0;
       w.surf = w.q.road.village && abs(w.q.lat) < w.q.road.hw * 1.1 ? 3 : over < 0 ? 0 : over < .95 && w.q.kerb ? 1 : 2;
       /* toprak yolun gerçek tümsek ve çukurları: tekerleğin bastığı yükseklik değişir, gövde de onunla */
@@ -239,7 +239,7 @@ export class Car {
     this.sfV += ((clamp(this.af + slopeF / P.m, -15, 15) - this.sf) * wn * wn - this.sfV * z2) * dt; this.sf += this.sfV * dt;
     this.srV += ((clamp(this.ar + slopeR / P.m, -15, 15) - this.sr) * wn * wn - this.srV * z2) * dt; this.sr += this.srV * dt;
 
-    net.query(this.x, this.z, this.hint, this.q); this.hint = this.q.h;
+    net.query(this.x, this.z, this.hint, this.q, this.y); this.hint = this.q.h;
     const y0 = this.y; this.rough = rough * smooth(1, 12, v); this.ground();
     // Dikey: gövde, yolun iniş çıkışını yay ve amortisörle izler; düz rampada hızlanma ya da fren yayı oynatmaz
     const az = clamp(wn * wn * (this.y - this.ySprung) + z2 * ((this.y - y0) / dt - this.heaveV), -26, 26); this.heaveV += (az + this.af * sin(this.gp) + this.ar * sin(this.gr)) * dt; this.ySprung += this.heaveV * dt;
@@ -255,7 +255,7 @@ export class Car {
     if (abs(l - q.road.hw) > 1.2 && abs(l - q.off) > 1.2) return lift;                  // bordür çizgisinden uzakta tek nokta yeter
     const R = this.P.R, sn = sin(this.yaw + st), cs = cos(this.yaw + st);
     for (const [fwd, side] of [[0, -.115], [0, .115], [.15, -.1], [.15, .1], [-.15, -.1], [-.15, .1], [.26, 0], [-.26, 0]]) {
-      net.query(w.px - sn * fwd + cs * side, w.pz - cs * fwd - sn * side, this.hint, this.cq);
+      net.query(w.px - sn * fwd + cs * side, w.pz - cs * fwd - sn * side, this.hint, this.cq, this.y);
       lift = max(lift, this.cq.lift - (R - sqrt(R * R - fwd * fwd)));
     }
     return lift;
@@ -264,7 +264,7 @@ export class Car {
   /** Yüzeye oturt: aks ve yan yüksekliklerinden zemin normalini bul; yunuslama ve yatma doğrudan bu normalden gelir. */
   ground() {
     const sn = sin(this.yaw), cs = cos(this.yaw), q = this.cq, { a: A, b: B } = this.P;
-    const hAt = (x, f) => { net.query(this.x + cs * x - sn * f, this.z - sn * x - cs * f, this.hint, q); return q.y - q.lift; };      // kaldırım payı tekerlerden, süzülerek gelir
+    const hAt = (x, f) => { net.query(this.x + cs * x - sn * f, this.z - sn * x - cs * f, this.hint, q, this.y); return q.y - q.lift; };      // kaldırım payı tekerlerden, süzülerek gelir
     /* teker sırası: ön-sol, ön-sağ, arka-sol, arka-sağ */
     const [mean, tip, lean] = this.body;
     this.wheels.forEach((w, i) => { w.dy = clamp(w.bump - mean - (i < 2 ? tip : -tip) / 2 - (i & 1 ? lean : -lean) / 2, -.07, .07); });      // gövde düzleminin uymadığı pay süspansiyonda
@@ -279,7 +279,7 @@ export class Car {
     const P = this.P, q = this.cq; this.contact = false;
     for (const [cx, cf] of this.corners) {
       const sn = sin(this.yaw), cs = cos(this.yaw), rx = cs * cx - sn * cf, rz = -sn * cx - cs * cf;
-      net.query(this.x + rx, this.z + rz, this.hint, q);
+      net.query(this.x + rx, this.z + rz, this.hint, q, this.y);
       const mid = q.road.median[q.i] && abs(q.lat) < .44, side = mid ? .44 - abs(q.lat) : abs(q.lat) - (q.off - .12), end = q.over - .8;          // end: çıkmaz sokağın sonu
       let pen = side, nx, nz; if (end > 0 && end > side) { const sd = q.i < q.road.N / 2 ? 1 : -1; pen = end; nx = q.tx * sd; nz = q.tz * sd; }
       else { if (side <= 0) continue; const sd = mid ? sign(q.lat) || 1 : -sign(q.lat); nx = -q.tz * sd; nz = q.tx * sd; }                  // bariyerden yola bakan normal
@@ -309,7 +309,7 @@ export class Car {
 
 const aq = {};
 /** Gidiş yönünün şeridi: orta çizgiden sağa uzaklık (m). Daralan uçta orta çizgiye yaklaşır. */
-export const laneAt = (road, i, dir = 1) => road.lane ? dir * max(1.5, road.lane + (dir > 0 ? min(road.padR[i], 0) : min(road.padL[i], 0))) : 0;
+export const laneAt = (road, i, dir = 1) => road.lane ? road.boulevard?.[i] ? dir * 9 : dir * max(1.5, road.lane + (dir > 0 ? min(road.padR[i], 0) : min(road.padL[i], 0))) : 0;
 /** Basit otomatik sürücü: açılış ekranında aracı sürer (ve testlerde yolları doğrular). way −1: ters yön. */
 export function autopilot(car, road = track, way = 1) {
   const own = car.q.road === road ? car.q : road.query(car.x, car.z, -1, aq), i0 = own.i, v = car.speed, t = road.idx(own.s + way * (9 + v * .5)), lane = laneAt(road, t, way);

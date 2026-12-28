@@ -7,6 +7,7 @@ import { PLACE_NAMES, WX, WZ } from './plan.js';
 import { KINDS, badge } from './icons.js';
 import { ROUTES, getRoute } from './routes.js';
 import { heights, woods, T_NX, T_NZ, X0, Z0, X1, Z1, T_CELL } from './terrain.js';
+import { districts } from './yenisehir.js';
 
 const N1 = T_NX + 1, FONT = '"Saira Semi Condensed", "Arial Narrow", system-ui, sans-serif';
 const COLORS = { highway: '#f0a03c', city: '#f4f1e8', dusty: '#d9a066' }, colorOf = T => T.id ? COLORS[T.style] || '#ffd9a0' : '#fff6dd';
@@ -83,9 +84,10 @@ export function createMap(car, on) {
 
     /* Yazılar ekran ölçüsünde */
     for (const f of mid ? [.09, .42, .66] : [.42]) along(track, track.length * f, track.name, 14 * small, {}, 14);
-    if (mid) for (const T of roads.slice(1, NAMED)) along(T, T.length * (T.id === 3 ? .28 : T.id === 1 ? .34 : .5), T.name, 13.5 * small, { fill: '#ffe6bd' }, 13);
+    if (mid) for (const T of roads.slice(1, NAMED)) if (!T.ramp) along(T, T.length * (T.id === 3 ? .28 : T.id === 1 ? .34 : .5), T.name, 13.5 * small, { fill: '#ffe6bd' }, 13);
     for (const [px, py] of [[60, 110], [398, 365], [990, 500], [305, 80], [990, 985]]) label('Deniz', toX(WX(px)), toY(WZ(py)), 19 * small, { fill: '#cfe3ee', halo: 'rgba(24,58,80,.6)', italic: true, weight: 500, align: 'center' });
     for (const p of PLACE_NAMES) { const x = toX(WX(p.at[0])), y = toY(WZ(p.at[1])) - (p.size === 'water' || p.size === 'area' ? 0 : 22); label(p.name, x, y, (p.size === 'city' ? 18 : 15) * small, p.size === 'water' ? { fill: '#cfeaf8', halo: 'rgba(20,52,76,.85)', italic: true, weight: 500, align: 'center' } : { weight: p.size === 'city' ? 700 : 600, align: 'center' }); }
+    if (k > .3) for (const d of districts) label(d.name, toX(d.x), toY(d.z), 12.5 * small, { fill: '#ffe6bd', align: 'center' });
     if (k > .22) for (const c of crossings) { const T = c.road, i = c.mid; label(c.name, toX(T.px[i]) + 14, toY(T.pz[i]) + 18, 12.5 * small, { weight: 500 }); }
     if (k > .9) for (const j of [...junctions.map(j => ({ x: track.px[j.i], z: track.pz[j.i] })), ...mouths]) { const y = toY(j.z), x = toX(j.x); g.beginPath(); g.arc(x, y, 5, 0, 7); g.fillStyle = '#fff'; g.strokeStyle = '#20242c'; g.lineWidth = 2; g.fill(); g.stroke(); }
     { const i = track.idx(START_S); if (!shape) label('Başlangıç', toX(track.px[i]), toY(track.pz[i]) + 17 * small, 12.5 * small, { align: 'center' }); if (k > .55 && !shape) checkpoints.forEach((s, n) => { if (!n) return; const i = track.idx(s), x = toX(track.px[i]), y = toY(track.pz[i]); g.beginPath(); g.arc(x, y, 8 * small, 0, 7); g.fillStyle = '#20242c'; g.fill(); g.font = `700 ${11 * small}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText(n, x, y + .5); }); }

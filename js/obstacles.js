@@ -3,6 +3,10 @@ import { sin, cos, abs, floor, hypot, sign } from './utils.js';
 
 /** Üstünde yürünen yapılar (rıhtım, iskele, mendirek): { x0, x1, z0, z1, y } */
 export const decks = [];
+/** Eğimli ve dönük yürüme yüzeyleri (üst geçit, merdiven): merkez, yaw, yarı en (hx), yarı boy (hz), yerel −z ucunda y0, +z ucunda y1. */
+export const slopes = [];
+/** (x, z) bir yüzeyin üstündeyse ve from yüksekliğinden ona adım atılabiliyorsa yüksekliği, değilse null. */
+export function slopeAt(x, z, from) { let best = null; for (const d of slopes) { const dx = x - d.x, dz = z - d.z; if (abs(dx) > d.hx + d.hz || abs(dz) > d.hx + d.hz) continue; const c = cos(d.yaw), s = sin(d.yaw), u = dx * c - dz * s, v = dx * s + dz * c; if (abs(u) > d.hx || abs(v) > d.hz) continue; const y = d.y0 + (d.y1 - d.y0) * (v + d.hz) / (2 * d.hz); if (from > y - .7 && (best === null || y > best)) best = y; } return best; }
 const CELL = 16, cells = new Map(), key = (i, j) => i * 4096 + j, NONE = [];
 /** @param hx, hz yarı ölçüler (m), yaw dünya açısı; y taban yüksekliği, h boy: üst geçitteki araç alttaki ayağa çarpmaz */
 export function obstacle(x, z, hx, hz, yaw = 0, y = 0, h = 4) {

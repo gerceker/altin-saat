@@ -2,6 +2,7 @@
    Uzak karelerin tamamı tek anahtarla kapanır; açık karelerde yalnızca menzildeki nesneler çizilir. Duran nesnelerin dönüşümü bir kez hesaplanır, her karede dolaşılmaz. */
 import * as THREE from 'three';
 import { scene } from './scene.js';
+import { fadeScale } from './fade.js';
 
 export const CHUNK = 340, chunks = new Map();
 /** Görüş uzaklıklarının ortak katsayısı (kalite kademesi). */
@@ -18,7 +19,7 @@ export function chunked(o, { far = Infinity, near = 0, show = true } = {}) {
 /** Aynı şeyin ayrıntı düzeyleri: her an yalnız biri görünür. limits: her düzeyin bittiği uzaklık (m); sonuncusu Infinity olabilir. */
 export function chunkedLods(levels, limits) { let s; for (const o of levels) { o.updateMatrixWorld(true); s ||= sphereOf(o); } const c = chunkAt(s.center.x, s.center.z); levels.forEach((o, k) => { c.g.add(o); o.visible = k === levels.length - 1; }); c.items.push({ levels, limits, x: s.center.x, y: s.center.y, z: s.center.z, r: s.radius, cur: levels.length - 1 }); c.reach = Math.max(c.reach, Math.hypot(s.center.x - c.x, s.center.z - c.z) + s.radius + limits.at(-1)); }
 /** Kameraya göre bölgeleri ve içindekileri açıp kapatır; birkaç karede bir çağrılması yeter. Eşikte titremesin diye kapanma uzaklığı biraz büyüktür. */
-export function updateChunks(p) { let open = 0; const K = 1 / view.k;
+export function updateChunks(p) { let open = 0; const K = 1 / view.k; fadeScale(view.k);
   for (const c of chunks.values()) { const on = Math.hypot(p.x - c.x, p.z - c.z) < c.reach * (c.g.visible ? HYST : 1); if (c.g.visible !== on) c.g.visible = on; if (!on) continue; open++;
     for (const e of c.items) { const d = Math.hypot(p.x - e.x, p.y - e.y, p.z - e.z) - e.r;
       if (e.levels) { const q = d * K; const n = e.limits.findIndex((l, i) => q < l * (i === e.cur ? HYST : 1)); if (n !== e.cur) { if (e.cur >= 0) e.levels[e.cur].visible = false; if (n >= 0) e.levels[n].visible = true; e.cur = n; } continue; }

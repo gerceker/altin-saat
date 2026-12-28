@@ -13,15 +13,17 @@ import { heights, roadDist, woods, gridAt, landAt, visibleGround, X0, Z0, T_NX, 
 import { solid } from './solids.js';
 import { gardens } from './gardens.js';
 import { chunked, updateChunks, view } from './chunks.js';
+import { faded } from './fade.js';
 
 const vTmp = new THREE.Vector3();
 /* --- Örnekli (instanced) nesneler: hücrelere bölünür, görüş dışı hücreler çizilmez. far: bu uzaklıktan (m) sonra birkaç pikselden küçük kalan ayrıntı hiç çizilmez --- */
-export function scatter(geo, mat, items, { cast = true, cell = 300, layer = 0, far = 1500, name = '', show = true } = {}) { const made = [];
+export function scatter(geo, mat, items, { cast = true, cell = 300, layer = 0, far = 1500, near = 0, name = '', show = true, fade = show && !near && far < 1500 } = {}) { const made = [];
+  if (fade) { far *= 1.15; geo = faded(geo, far); }      // sınırda bir anda açılmasın: yerden büyüyerek gelir
   const cells = new Map(); for (const it of items) { const k = floor(it.x / cell) + ',' + floor(it.z / cell); cells.has(k) ? cells.get(k).push(it) : cells.set(k, [it]); }
   const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3();
   for (const list of cells.values()) { const im = new THREE.InstancedMesh(geo, mat, list.length);
     list.forEach((t, i) => { im.setMatrixAt(i, m.compose(p.set(t.x, t.y, t.z), q.setFromEuler(e.set(t.rx || 0, t.r || 0, t.rz || 0)), Array.isArray(t.s) ? s.set(...t.s) : s.setScalar(t.s))); if (t.c) im.setColorAt(i, t.c); });
-    im.name = name; im.castShadow = cast; im.receiveShadow = true; im.layers.set(layer); im.matrixAutoUpdate = false; chunked(im, { far, show }); made.push(im); }
+    im.name = name; im.castShadow = cast; im.receiveShadow = true; im.layers.set(layer); im.matrixAutoUpdate = false; chunked(im, { far, near, show }); made.push(im); }
   return made; }
 /** Yaprak kartlarından ağaç geometrisi biriktirir; normaller taç merkezinden dışa bakar, böylece ışık yumuşak dağılır. */
 class Cards {
@@ -43,7 +45,7 @@ function pine(seed, { H = 8.6, layers = 15, R = 2.5, gap = 0, bend = 0, dead = 0
   return b.build(); }
 
 /** Geniş yapraklı: yaprak öbekleri [x, y, z, yarıçap]; her öbeğe gövdeden dal uzanır. */
-function broad(seed, { trunk, clumps, n, size = .7, flat = .8, r0 = .2, dry = .1, lo = false }) { if (lo) { n = Math.round(n * .27); size *= 1.75; } const b = new Cards(), r = rng(seed), top = trunk.at(-1), tc = bark([.15, .125, .10], r); b.trunk(lo ? [trunk[0], top] : trunk, t => lerp(r0, r0 * .5, t), tc, lo ? 3 : 7);
+export function broad(seed, { trunk, clumps, n, size = .7, flat = .8, r0 = .2, dry = .1, lo = false }) { if (lo) { n = Math.round(n * .27); size *= 1.75; } const b = new Cards(), r = rng(seed), top = trunk.at(-1), tc = bark([.15, .125, .10], r); b.trunk(lo ? [trunk[0], top] : trunk, t => lerp(r0, r0 * .5, t), tc, lo ? 3 : 7);
   if (!lo) for (const q of clumps) { const m = [(top[0] + q[0]) / 2 + (r() - .5) * .3, lerp(top[1], q[1], .4), (top[2] + q[2]) / 2 + (r() - .5) * .3]; b.trunk([top, m, [q[0], q[1], q[2]]], t => lerp(r0 * .5, .025, t), tc, 4); }
   const ys = clumps.map(q => q[1]), y0 = Math.min(...ys) - 1.2, y1 = max(...ys) + 1.4, mid = lerp(y0, y1, .35);
   for (let k = 0; k < n; k++) { const q = clumps[k % clumps.length], a = r() * 6.283, e = Math.asin(r() * 1.8 - .8), d = q[3] * (.5 + r() * .5), c = [q[0] + cos(a) * cos(e) * d, q[1] + sin(e) * d * flat, q[2] + sin(a) * cos(e) * d], s = size * (1 + r() * .7), sh = lerp(.50, 1.24, clamp((c[1] - y0) / (y1 - y0), 0, 1)) * (.82 + r() * .36), pale = r() < dry;
@@ -64,7 +66,7 @@ function rock(seed, detail, cuts, rough = .5) { const r = rng(seed), g = new THR
   g.deleteAttribute('uv'); return toCreasedNormals(g, .42); }
 
 /* --- Kare kare ekim --- */
-const QUAD = 256, SUB = QUAD / 2, NQ = T_NX * T_CELL / QUAD, TREES = 1150, NEAR = 100, BUSH = 280, GRASS = 140, ROCK = 560, PITCH = 8.5;
+const QUAD = 256, SUB = QUAD / 2, NQ = T_NX * T_CELL / QUAD, TREES = 1150, NEAR = 100, BUSH = 340, GRASS = 185, ROCK = 660, PITCH = 8.5;
 export const stats = { trees: 0, quads: 0 };
 let veg = null;
 /** Kameradan uzak ayrıntıyı kapatır, yeni kareleri eker; birkaç karede bir çağrılması yeter. */
@@ -149,7 +151,7 @@ export function buildScenery({ needleTex, leafTex, grassTex, soil }) {
     for (let n = 0; n < 300; n++) { const x = x0 + r() * QUAD, z = z0 + r() * QUAD, f = gridAt(woods, x, z), h = gridAt(heights, x, z); if (h < 2.8 || r() > .10 + f * .55 || (f < .4 && fbm(x * .03 + 11, z * .03, 3) < .5)) continue; const w = (.5 + r() ** 1.6 * 1.1) * (.5 + r() * .8); if (gridAt(roadDist, x, z) < 2.6 + w || coastDist(x, z) < 14 || inTown(x, z)) continue; bush.push({ x, y: landAt(x, z) - .12, z, r: r() * 6.3, s: [w, w * (.6 + r() * .6), w * (.8 + r() * .4)], c: tint(.4) }); }
     for (let n = 0; n < 150; n++) { const x = x0 + r() * QUAD, z = z0 + r() * QUAD, sl = slopeAt(x, z), h = gridAt(heights, x, z), c = coastDist(x, z); if (h < -1.2 || r() > .02 + smooth(.45, 1, sl) * .7 + (c < 22 && h < 3 ? .25 : 0) + (1 - gridAt(woods, x, z)) * .03) continue; const s = .5 + r() ** 2.2 * (sl > .5 ? 3.4 : 1.6); if (gridAt(roadDist, x, z) < 2.4 + s * 1.35 || inTown(x, z)) continue; const v = .66 + r() * .5, w = (r() - .3) * .10;
       if (first && s > .5) solid(x, z, s * .7); stone.push({ x, y: landAt(x, z) - s * (.14 + r() * .24), z, r: r() * 6.3, rx: (r() - .5) * .7, rz: (r() - .5) * .7, s: [s * (.8 + r() * .5), s * .7 * (.75 + r() * .5), s * (.8 + r() * .5)], c: new THREE.Color(v * (1 + w), v * .97, v * (.92 - w)) }); }
-    const low = [instanced(bushes[key % 3], bushMat, bush, { layer: DETAIL_LAYER, name: 'cali' }), instanced(rocks[key % 3], rockMat, stone, { name: 'kaya' })];
+    const low = [instanced(faded(bushes[key % 3], BUSH), bushMat, bush, { layer: DETAIL_LAYER, name: 'cali' }), instanced(faded(rocks[key % 3], ROCK), rockMat, stone, { name: 'kaya' })];
     /* meydanın çınarı: türü belli, uzaktan da görünür */
     for (const g of gardens) if (g.v !== undefined && g.x >= x0 && g.x < x0 + QUAD && g.z >= z0 && g.z < z0 + QUAD) { if (first) solid(g.x, g.z, .3 * g.s); low.push(instanced(broads[g.v], leafMat, [{ x: g.x, y: landAt(g.x, g.z) - .1, z: g.z, r: 1, s: g.s, c: hsl(.23, .2, .66) }], { name: 'cinar' })); }
     /* Banket ve yol kenarı otları: ormanda uzun yeşil, açıkta kısa ve sarı */
@@ -158,7 +160,7 @@ export function buildScenery({ needleTex, leafTex, grassTex, soil }) {
         T.query(x, z, i, q); if (T.tunnel?.[q.i] || abs(q.lat) < T.hw + pad + 1.1 || gridAt(roadDist, x, z) < -1 && abs(q.lat) > q.off + 1 || fbm(x * .16, z * .16, 2) < .36 + r() * .14) continue; const lush = gridAt(woods, x, z), high = abs(q.lat) - q.off > .4 && r() < .3 + lush * .45, sz = (.45 + r() * .8) * (high ? 1 + lush * .7 : 1);
         if (onOther(T, i, x, z, .35 + .5 * sz)) continue;
         g.push({ x, y: visibleGround(x, z, q) - .03, z, r: r() * 6.3, s: [sz, sz * (.75 + r() * .5), sz], c: r() < lush * .85 ? hsl(.20 + r() * .07, .12 + r() * .14, .46 + r() * .30) : high ? hsl(.105 + r() * .03, .12 + r() * .12, .60 + r() * .24) : tint(.5) }); }
-      s.tufts = instanced(tufts[(key + (s.x > x0 ? 1 : 0)) % 3], grassMat, g, { cast: false, layer: DETAIL_LAYER, name: 'ot' }); }
+      s.tufts = instanced(faded(tufts[(key + (s.x > x0 ? 1 : 0)) % 3], GRASS), grassMat, g, { cast: false, layer: DETAIL_LAYER, name: 'ot' }); }
     stats.quads++; return { x0, z0, subs, far, low };
   }
   function uproot(Qd) { for (const m of [...Qd.subs.flatMap(s => [...s.meshes, s.tufts]), ...Qd.far.map(f => f.im), ...Qd.low]) if (m) { group.remove(m); m.dispose(); } stats.quads--; }

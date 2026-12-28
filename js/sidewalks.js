@@ -5,12 +5,13 @@
 import * as THREE from 'three';
 import { abs, max, min, floor, hypot, lerp, wrapPi } from './utils.js';
 import { roads } from './network.js';
+import { curbAt } from './land.js';
 import { corners } from './corners.js';
 import { Batch, rgb } from './batch.js';
 import { keepDry } from './scene.js';
 import { makeCanvas, asTexture, rnd, grain, weather } from './textures.js';
 
-const H = .13, CELL = 16, EPS = 1e-4;                                   // kaldırım yüksekliği (m), arama karesi (m)
+const CELL = 16, EPS = 1e-4;                                            // arama karesi (m)
 const STONE = rgb('#d8d4c8'), PAVE = rgb('#b4aa9c');
 
 /* --- Dışbükey çokgen işlemleri (x, z düzleminde; alan pozitif yönde) --- */
@@ -132,7 +133,7 @@ export function buildSidewalks() {
     const point = (e, lat, up) => { const p = at(T, e, lat); return [p[0], (T.near[e] ? height(p[0], p[1], e) : T.py[e] + T.bank[e] * lat) + up, p[1]]; };
     for (let n = 0; n < last;) { let step = 1; while (step < 8 && quiet(n, step + 1)) step++;
       const i = T.at(n), j = T.at(n + step), plain = open[i]; n += step; if (!has[i] || !has[j]) continue;
-      const y = T.py[i], lower = k => c => c.kind === k && c.id < T.id;
+      const y = T.py[i], H = curbAt(T.px[i], T.pz[i]), lower = k => c => c.kind === k && c.id < T.id;
       for (const sd of [-1, 1]) { const L = k => [limit[k](i, sd), limit[k](j, sd)], add = (l, d) => [l[0] + d, l[1] + d], curb = L(0), out = L(2);
         if (plain) { const strip = (a, b, ya, yb, color) => { quad(point(i, sd * a[0], ya), point(i, sd * b[0], yb), point(j, sd * b[1], yb), point(j, sd * a[1], ya), color); };
           strip(add(curb, -.02), add(curb, face), -.03, H, STONE); strip(add(curb, face), L(1), H, H, STONE); strip(L(1), out, H, H, PAVE); strip(out, add(out, .06), H, -.2, PAVE); }
@@ -148,7 +149,7 @@ export function buildSidewalks() {
           const ya = T.join(a[0], a[1], e), yb = T.join(b[0], b[1], e), q = [[a[0], ya - .02, a[1]], [b[0], yb - .02, b[1]], [b[0], yb + H, b[1]], [a[0], ya + H, a[1]]]; quad(q[0], q[1], q[2], q[3], PAVE); }
       } } }
   /* Köşe yayının bordür taşı ve yola bakan yüzü */
-  for (const c of corners) { const lift = (p, up) => [p[0], c.road.join(p[0], p[1], c.i) + up, p[1]];
+  for (const c of corners) { const H = curbAt(c.road.px[c.i], c.road.pz[c.i]), lift = (p, up) => [p[0], c.road.join(p[0], p[1], c.i) + up, p[1]];
     for (let k = 0; k + 1 < c.arc.length; k++) { const a = c.arc[k], b = c.arc[k + 1]; quad(lift(a, H + .002), lift(b, H + .002), lift(c.inner[k + 1], H + .002), lift(c.inner[k], H + .002), STONE); quad(lift(a, -.03), lift(b, -.03), lift(b, H + .002), lift(a, H + .002), STONE); } }
   const tex = asTexture(makeCanvas(256, 256, (g, w, h) => { g.fillStyle = '#b9b6ae'; g.fillRect(0, 0, w, h); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { const k = 172 + rnd() * 30; g.fillStyle = `rgb(${k},${k - 3},${k - 10})`; g.fillRect(x * 64 + 2, y * 64 + 2, 60, 60); } grain(g, w, h, 34); }));
   const mat = weather(keepDry(new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: .9, side: THREE.DoubleSide })), { amp: .24, freq: .5 });

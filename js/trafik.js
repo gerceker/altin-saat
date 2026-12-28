@@ -2,7 +2,9 @@
    Her levha anlamının olduğu yere konur; yeri yol ağından bulunur, elle koordinat verilmez. Işıklar yalnız görseldir. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { net, roads, mouths, viewpoints } from './network.js';
+import { net, roads, mouths, viewpoints, boulevard } from './network.js';
+import { schoolZones } from './yenisehir.js';
+import { trunks, signs } from './sokak.js';
 import { cornerDepth } from './corners.js';
 import { getGroundHeight } from './terrain.js';
 import { TOWNS, WX, WZ } from './plan.js';
@@ -25,7 +27,7 @@ export async function buildTraffic(lamps = []) {
   /** Nokta hiçbir asfaltta, lambada ya da başka levhada değil mi? */
   const free = (x, z, gap = 2.5) => { const c = cornerDepth(x, z); if (c < .35) return false;
     for (const r of roads) { if (r.gap(x, z) > 20) continue; r.query(x, z, -1, q); if (!q.over && abs(q.lat) < half(r, q.i, q.lat > 0 ? 1 : -1) + .3) return false; }
-    return !lamps.some(l => abs(l.x - x) < 1.4 && abs(l.z - z) < 1.4) && !placed.some(p => abs(p[0] - x) < gap && abs(p[1] - z) < gap); };
+    return !lamps.some(l => abs(l.x - x) < 1.4 && abs(l.z - z) < 1.4) && !trunks.some(t => abs(t[0] - x) < 1.7 && abs(t[1] - z) < 1.7) && !signs.some(t => abs(t.x - x) < 14 && abs(t.z - z) < 14) && !placed.some(p => abs(p[0] - x) < gap && abs(p[1] - z) < gap); };
   /** r yolunda s metresinde, dir yönünde giden sürücünün sağında (lat: orta çizgiden) bir yer; dolu ise geriye kaydırılır. */
   const spot = (r, s, dir, lat, gap) => { for (let back = 0; back <= 7.5; back += 1.5) { const at = s - dir * back; if (at < 2 || at > r.length - 2) continue; const i = r.idx(at), l = typeof lat === 'function' ? lat(i) : lat, p = r.world(i, dir * l, 0, {}); if (!free(p.x, p.z, gap)) continue; return { x: p.x, z: p.z, y: getGroundHeight(p.x, p.z), r: r.yaw[i] + (dir > 0 ? 0 : PI), s: 1, i }; } return null; };
   const keep = p => { placed.push([p.x, p.z]); solid(p.x, p.z, .09); };
@@ -44,6 +46,7 @@ export async function buildTraffic(lamps = []) {
       b.query(T.px[ahead], T.pz[ahead], -1, q);
       approaches.push({ T, b, dir, i, side, through, s: q.s, lit: false }); } }
 
+  const atRound = (b, s) => b === boulevard.road && boulevard.rounds.some(r => abs(r.s - s) < boulevard.R + 20);    // döner kavşakta ışık ve DUR yoktur
   /* --- 2) Işıklı kavşaklar: ana yolu iki yandan sokak kesen yerler, birbirinden en az 150 m --- */
   const junctions = [];
   for (const b of new Set(approaches.map(a => a.b))) { if (b.style === 'city' || b.name === 'Sanayi Pisti') continue;
@@ -51,7 +54,7 @@ export async function buildTraffic(lamps = []) {
     for (const a of mine) { const g = groups.at(-1); if (g && a.s - g.last < 16) { g.list.push(a); g.last = a.s; } else groups.push({ list: [a], last: a.s }); }
     let prev = -1e9;
     for (const g of groups) { const s = g.list.reduce((t, a) => t + a.s, 0) / g.list.length;
-      if (new Set(g.list.map(a => a.side)).size < 2 || s - prev < 150 || s < 30 || s > b.length - 30 || !b.walks?.[b.idx(s)]) continue;
+      if (atRound(b, s) || new Set(g.list.map(a => a.side)).size < 2 || s - prev < 150 || s < 30 || s > b.length - 30 || !b.walks?.[b.idx(s)]) continue;
       prev = s; for (const a of g.list) a.lit = true; junctions.push({ b, s }); } }
 
   for (const { b, s } of junctions) for (const dir of [1, -1]) {                      // ana yol: dur yerinde direkli ve konsollu ışık, geride uyarı levhası
@@ -59,7 +62,7 @@ export async function buildTraffic(lamps = []) {
     post('isikli', b, s - dir * 85, dir, beside(b, 1.2)(dir)); }
   for (const a of approaches) { const { T, b, dir, i } = a, s = i * T.ds, lat = T.hw + .55;
     if (a.lit) { const p = spot(T, s, dir, lat, 1.5); if (p) { lights.push({ ...p, ph: .5, arm: 0 }); keep(p); } }
-    else if (b.style !== 'city') post('dur', T, s, dir, lat);
+    else if (b.style !== 'city') post(atRound(b, a.s) ? 'yolVer' : 'dur', T, s, dir, lat);
     else if (!a.through && b.closed && !T.closed) post('yolVer', T, s, dir, lat); }                                         // sokak arasında her çatala levha konmaz: yalnız çevre caddesine çıkarken
 
   /* --- 3) Ana yolların birbirine bağlandığı ağızlar (yerleşim dışı): otoyola DUR, ötekine yol ver --- */
@@ -85,6 +88,9 @@ export async function buildTraffic(lamps = []) {
   { const liman = roads.find(r => r.name === 'Balıkçı Limanı Yolu'); if (liman) { liman.query(WX(90), WZ(899), -1, q); post('park', liman, q.s, 1, liman.hw + .8); } }
   for (const t of TOWNS) { if (t.kind === 'kasaba' || t.kind === 'sanayi') continue;
     roads.filter(r => r.town?.id === t.id && r.length > 140).sort((a, c) => c.length - a.length).slice(0, 4).forEach((r, n) => { for (const [kind, f, dir] of [['durak', .3, 1], ['parkYasak', .7, -1]]) { if (kind === 'durak' && n > 1) continue; const s = r.length * f; if (r.cross[r.idx(s)] > 18) post(kind, r, s, dir, r.hw + .55); } }); }
+
+  /* --- Okul önü: hız 30 ve kasis --- */
+  for (const z of schoolZones) if (z.road) for (const dir of [1, -1]) { post('kasis', z.road, z.s - dir * 22, dir, z.road.hw + .55); post('h30', z.road, z.s - dir * 34, dir, z.road.hw + .55, 1.5); }
 
   /* --- 7) Keskin virajlar: dış yanda yön okları (ön yüzü sağı, arka yüzü solu gösterir) --- */
   for (const r of roads) { if (r.style === 'city' || r.style === 'highway' || r.village || r.name === 'Sanayi Pisti') continue;
@@ -119,6 +125,7 @@ function buildLights(items) {
   const solidPart = g => g.index ? g.toNonIndexed() : g;
   const pole = mergeGeometries([solidPart(new THREE.CylinderGeometry(.065, .095, 3.7, 12).translate(0, 1.85, 0)), ...head(0, HEAD)]);
   scatter(pole, iron, items, { cell: 340, far: 450 });
+  scatter(new THREE.CylinderGeometry(.2, .23, .34, 14).translate(0, .15, 0), new THREE.MeshStandardMaterial({ color: 0x9c988f, roughness: .92 }), items, { cell: 340, far: 220 });
   /* Konsol: kol boyu yola göre değiştiği için dikme ve yatay kol örnek ölçeğiyle uzatılır */
   const arms = items.filter(t => t.arm);
   if (arms.length) { scatter(new THREE.CylinderGeometry(.075, .085, HIGH - 3.4, 10).translate(0, (HIGH + 3.4) / 2 + .1, 0), iron, arms, { cell: 340, far: 450 });

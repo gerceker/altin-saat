@@ -6,7 +6,7 @@ import { net, roads, crossings, tunnels } from './network.js';
 import { T_CELL, T_NX, T_NZ, X0, Z0, X1, Z1, gridAt, natural, forest, town, inTown } from './land.js';
 import { TOWNS } from './plan.js';
 import { view } from './chunks.js';
-import { decks } from './obstacles.js';
+import { decks, slopeAt } from './obstacles.js';
 import { hardEdge, vergeDrop } from './edges.js';
 import { uTime, scene, addMesh, keepDry } from './scene.js';
 import { TRI } from './surfaces.js';
@@ -75,6 +75,7 @@ const gq = {};
     out: net.query alanları ve deck (köprünün üstünde mi). */
 export function getGroundHeight(x, z, from = Infinity, out = gq) {
   const q = net.query(x, z, -1, out, from), kind = q.over > 0 ? -1 : q.road.span[q.i]; q.deck = kind === 1 && abs(q.lat) < q.off + .44 && from > q.y - 1;
+  if (from < Infinity) { const st = slopeAt(x, z, from); if (st !== null) { q.deck = true; return st; } }          // yaya üst geçidi ve merdiveni
   if (q.tunnel && from < Infinity && from > q.y + 7) { q.tunnel = 0; return landAt(x, z); }          // tünelin üstündeki dağda
   if (q.deck || q.kerbed || kind === 0 && abs(q.lat) < q.off) return q.y;
   const h = visibleGround(x, z, q);

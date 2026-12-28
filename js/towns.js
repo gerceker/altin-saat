@@ -12,6 +12,8 @@ import { planTown, centerStreet } from './houses.js';
 import { planVillage, buildLanes } from './village.js';
 import { buildFishport } from './fishport.js';
 import { createCity } from './cityview.js';
+import { buildYenisehir } from './yenisehir.js';
+export { extraLamps } from './yenisehir.js';
 
 /* --- Doluluk ızgarası (2 m): 1 yol koridoru, 2 bina --- */
 const CELL = 2, HALF = 4608, SIDE = 2 * HALF / CELL, occ = new Uint8Array(SIDE * SIDE);
@@ -62,7 +64,7 @@ export async function buildTowns(textures) {
   const r = rng(2027), B = new Batch(), kit = depotKit();
   paveRoads();
   await document.fonts?.load('700 60px "Saira Semi Condensed"').catch(() => {});
-  const village = planVillage({ claim }); buildLanes(); buildFishport(textures);
+  const village = planVillage({ claim }); buildLanes(); buildFishport(textures); buildYenisehir(textures, { vacant, claim });
   city = createCity(textures, [...planTown('eskisehir', { vacant, claim, corridor, first: centerStreet() }), ...village]); stats.buildings = city.stats.buildings; stats.shops = city.stats.shops;
 
   /** Yol örneği boyunca kesirli konum: nokta ve sağa bakan birim vektör. */

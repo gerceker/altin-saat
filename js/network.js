@@ -5,9 +5,9 @@ import { track } from './track.js';
 import { makeRoad } from './road.js';
 import { lay } from './lay.js';
 import { buildCorners, cornerDepth } from './corners.js';
-import { coastDist, wild, inTown, HARBOR } from './land.js';
+import { coastDist, wild, inTown, curbAt, HARBOR } from './land.js';
 import { townStreets, STREET, LANE } from './streets.js';
-import { ROADS, LINKS, OVAL, TOWNS, BRIDGE_NAMES, TUNNEL, WX, WZ } from './plan.js';
+import { ROADS, LINKS, OVAL, TOWNS, BRIDGE_NAMES, TUNNEL, BOULEVARD, RAMPS, WX, WZ } from './plan.js';
 
 /** Ev sahibi yolun, resim noktasına en yakın yerindeki yüksekliği. */
 const at = (r, p) => r.query(WX(p[0]), WZ(p[1]), -1, {}).y;
@@ -34,7 +34,11 @@ const oval = makeRoad({ ...side, id: 10, name: 'Sanayi Pisti', note: 'Oval pist'
 const liman = makeRoad({ ...side, id: 11, name: 'Balıkçı Limanı Yolu', note: 'Hacıyatmaz barınağı', color: '#2a5d86', hw: 4.4, narrow: 4.4, ends: [haciust, haci],
   ctrl: lay(LINKS.liman, { start: at(haciust, first(LINKS.liman)), end: at(haci, last(LINKS.liman)), pins: [[96, 893], [87.5, 897], [86.5, 903], [89, 908], [98, 911]].map(at => ({ at, y: HARBOR.y })) }) });
 
-export const roads = [track, korfez, yenibag, batiyol, batisahil, salsa, guney, haci, haciust, sahil, oval, liman];
+/* --- Yenişehir rampaları: köprülerin karaya bastığı yerden şehrin çevre caddesine --- */
+const ramp = { ...side, hw: 4.4, narrow: 4.4, margin: 1.6 };
+const rampNisan = makeRoad({ ...ramp, id: 12, name: '1 Nisan Rampası', note: 'Yenişehir inişi', color: '#2a5d86', ramp: true, ends: [korfez, null], ctrl: lay(RAMPS.nisan, { start: at(korfez, first(RAMPS.nisan)), end: 9 }) });
+const rampVarol = makeRoad({ ...ramp, id: 13, name: 'Varol Rampası', note: 'Yenişehir inişi', color: '#2a5d86', ramp: true, ends: [korfez, null], ctrl: lay(RAMPS.varol, { start: at(korfez, first(RAMPS.varol)), end: 9 }) });
+export const roads = [track, korfez, yenibag, batiyol, batisahil, salsa, guney, haci, haciust, sahil, oval, liman, rampNisan, rampVarol];
 /** Yerleşimlerin dışındaki (planda adı olan) yol sayısı; bundan sonrakiler şehir sokağıdır. */
 export const NAMED = roads.length;
 /* Kasaba sokağının ucu, yakınındaki yolun tam ortasına oturur: ne boşta biter ne de öbür yana taşar */
@@ -75,6 +79,8 @@ for (const T of [track, korfez, yenibag]) { T.median.fill(1);
   /* şehir sokağının eş düzeyde karşıya geçtiği yerde de ayırıcı açılır */
   const q = {}; for (const r of roads) if (r.style === 'city') for (let i = 0; i < r.N; i++) { if (T.gap(r.px[i], r.pz[i]) > 2) continue; T.query(r.px[i], r.pz[i], -1, q); if (!q.over && abs(q.lat) < 1.5 && abs(q.y - r.py[i]) < .8) open(r.px[i], r.pz[i], Math.round(14 / T.ds)); } }
 { const x = WX(CROSS[0]), z = WZ(CROSS[1]), i = korfez.query(x, z, -1, {}).i; for (let d = -14; d <= 14; d++) korfez.median[korfez.at(i + d)] = 0; }
+/* Varol inişi otoyola orta çizgiden bağlanıp karşı yöne geçer: kestiği yerde orta bariyer açılır (hemzemin kavşak) */
+{ const q = {}; for (let s = 0; s < 150; s += 4) { const i = rampVarol.idx(s), w = korfez.query(rampVarol.px[i], rampVarol.pz[i], -1, q); if (Math.abs(w.lat) < 9) for (let d = -5; d <= 5; d++) korfez.median[korfez.at(w.i + d)] = 0; } }
 
 /* --- Köprüler: yolun suyun üstünden geçtiği her uzun parça --- */
 export const crossings = [];
@@ -94,6 +100,30 @@ export const tunnels = [];
   /* İçeride banket yoktur: asfalt kaldırıma dayanır, duvar (bordür) biraz yaklaşır */
   for (let i = i0 - 16; i <= i1 + 16; i++) { const k = smooth(16, 3, max(i0 - i, i - i1, 0)); for (const o of [track.offL, track.offR]) o[i] = lerp(o[i], track.hw + .9, k); track.paved[i] = lerp(track.paved[i], track.hw + .88, k); } }
 
+/* --- Yenişehir bulvarı: batı yolu şehirde çok şeritli olur, iki yerde ortası adalı döner kavşak açılır --- */
+export const boulevard = { road: batiyol, median: .9, rounds: [], R: 21, island: 7.5, i0: 0, i1: 0 };
+{ const T = batiyol, q = {}, s = p => T.query(WX(p[0]), WZ(p[1]), -1, q).s, a = s(BOULEVARD.from), b = s(BOULEVARD.to), HALF = 12, RAMP = 70;
+  boulevard.rounds = BOULEVARD.rounds.map(p => { const i = T.query(WX(p[0]), WZ(p[1]), -1, q).i; return { i, s: i * T.ds, x: T.px[i], z: T.pz[i], y: T.py[i] }; });
+  T.boulevard = new Uint8Array(T.N);
+  for (let i = 0; i < T.N; i++) { const d = i * T.ds, k = smooth(a - RAMP, a, d) * smooth(b + RAMP, b, d); if (k <= 0) continue;
+    let half = lerp(T.offR[i], HALF, k); for (const r of boulevard.rounds) { const e = abs(d - r.s); if (e < boulevard.R) half = max(half, Math.sqrt(boulevard.R ** 2 - e * e)); }
+    T.offR[i] = T.offL[i] = half; T.paved[i] = lerp(T.paved[i], T.hw, k); T.padL[i] = T.padR[i] = (half - T.paved[i]) * smooth(0, .35, k); T.boulevard[i] = k > .5 ? 1 : 0; T.rail[0][i] = T.rail[1][i] = 0; T.kerb[i] = false; }
+  boulevard.i0 = T.boulevard.indexOf(1); boulevard.i1 = T.boulevard.lastIndexOf(1);
+  T.cross = Float32Array.from({ length: T.N }, (_, i) => { let d = 99; for (const [o] of T.near[i] || []) if (o.style === 'city') { o.query(T.px[i], T.pz[i], -1, q); if (q.over < 8 && abs(q.tx * T.tx[i] + q.tz * T.tz[i]) < .8) d = min(d, abs(q.lat) - 1.25); } return d; }); }
+
+/* --- Viyadükler: bulvarın ortasında, döner kavşağın üstünden geçen ikinci kat. Ayrı bir yol değildir: aynı yolun orta şeridinde,
+   yüksekliği zaten orada olan araca (y) görünen bir tabliye katmanıdır; alttan geçen araç onu görmez. --- */
+export const viaducts = boulevard.rounds.map(r => ({ ...BOULEVARD.viaduct, s: r.s, i: r.i, x: r.x, z: r.z, y: r.y }));
+/** s konumunda tabliyenin bulvardan yüksekliği: uçlarda yumuşak, arada sabit eğim (en çok %9). */
+export function viaductRise(v, s) { const d = abs(s - v.s); if (d >= v.half) return 0; if (d <= v.flat) return v.rise;
+  const e = .2, t = (v.half - d) / (v.half - v.flat); return v.rise * (t < e ? t * t / (2 * e * (1 - e)) : t < 1 - e ? (t - e / 2) / (1 - e) : 1 - (1 - t) ** 2 / (2 * e * (1 - e))); }
+const vq = {};
+/** (x, z) bir viyadüğün ayak izindeyse bulvar sorgusu (y: tabliyenin yüksekliği), değilse null. */
+export function viaductAt(x, z) {
+  for (const v of viaducts) { if ((x - v.x) ** 2 + (z - v.z) ** 2 > (v.half + 8) ** 2) continue; batiyol.query(x, z, v.i, vq); if (abs(vq.lat) > v.width || abs(vq.s - v.s) >= v.half) continue; vq.y += viaductRise(v, vq.s); return vq; }
+  return null;
+}
+
 /* --- Yerleşim zemininde giden yol parçaları (flat) ve bunlardan kaldırımlı olanları (walks) ---
    Yerleşim sınırı ızgarada zikzaklıdır: kısa kesikler doldurulur, kısa parçalar atılır. Zeminden yüksekte, dolguda giden yol şehir içi sayılmaz. */
 for (const r of roads) { if (r.village) continue;
@@ -109,7 +139,9 @@ for (const r of roads) { if (r.village) continue;
 /* --- Şehir içinde ana yol bulvardır: orta ayırıcı ve bariyer yoktur --- */
 for (const r of roads.slice(0, NAMED)) for (let i = 0; i < r.N; i++) if (r.flat?.[i]) r.median[i] = r.rail[0][i] = r.rail[1][i] = 0;
 /* --- Sokakta en yakın kesişmeye uzaklık (m), geniş yolda onun kenarından: yaya geçidi ve dur çizgisi buradan çizilir --- */
-{ const q = {}; for (const r of roads) if (r.style === 'city') r.cross = Float32Array.from({ length: r.N }, (_, i) => { let d = 99; for (const [b] of r.near[i] || []) { b.query(r.px[i], r.pz[i], -1, q); if (q.over < 8 && abs(q.tx * r.tx[i] + q.tz * r.tz[i]) < .8) d = min(d, abs(q.lat) - max(0, (b.style !== 'city' && b.walks?.[q.i] ? (q.lat > 0 ? b.offR : b.offL)[q.i] : b.paved[q.i]) - 3.75)); } return d; }); }
+/* İnen rampalar şehirde sokak gibi boyanır: onlar için de aynı uzaklık (yalnız sokaklara ve bulvara karşı; otoyoldan ayrıldıkları yer sayılmaz) */
+{ const q = {}, measure = (r, counts) => Float32Array.from({ length: r.N }, (_, i) => { let d = 99; for (const [b] of r.near[i] || []) { if (!counts(b)) continue; b.query(r.px[i], r.pz[i], -1, q); if (q.over < 8 && abs(q.tx * r.tx[i] + q.tz * r.tz[i]) < .8) d = min(d, abs(q.lat) - max(0, (b.style !== 'city' && b.walks?.[q.i] ? (q.lat > 0 ? b.offR : b.offL)[q.i] : b.paved[q.i]) - 3.75)); } return d; });
+  for (const r of roads) { if (r.style === 'city') r.cross = measure(r, () => true); else if (r.ramp) r.paintCross = measure(r, b => b.style === 'city' || b === boulevard.road); } }
 
 /* --- Seyir cepleri: asfalt ve bariyer bir yanda genişler --- */
 export const viewpoints = [
@@ -155,8 +187,10 @@ export const net = {
     const kerbed = out.road.curb || !out.over && out.road.walks?.[out.i] && abs(out.lat) < out.off + 3.45;
     out.kerbed = 0;                                                        // 1: döşemenin üstü
     out.lift = 0;                                                          // y'nin kaldırımdan gelen payı: araç bunu süspansiyonla yumuşatır
-    if (kerbed && !out.over) { const e = abs(out.lat) - curbLine(out); if (e > -.05) { let k = smooth(-.05, .12, e); for (const q of list) if (q.road !== out.road && !q.over) k *= smooth(-.05, .12, abs(q.lat) - curbLine(q)); k *= smooth(-.05, .12, cornerDepth(x, z)); out.lift = .13 * k; out.y += out.lift; out.kerbed = k > .5 && abs(out.lat) < out.off + (out.road.curb ? .45 : 3.45) ? 1 : 0; } }
-    out.h = out.road.base + out.i; out.tunnel = out.road.tunnel?.[out.i] || 0; return out;
+    if (kerbed && !out.over) { const e = abs(out.lat) - curbLine(out); if (e > -.05) { let k = smooth(-.05, .12, e); for (const q of list) if (q.road !== out.road && !q.over) k *= smooth(-.05, .12, abs(q.lat) - curbLine(q)); k *= smooth(-.05, .12, cornerDepth(x, z)); out.lift = curbAt(x, z) * k; out.y += out.lift; out.kerbed = k > .5 && abs(out.lat) < out.off + (out.road.curb ? .45 : 3.45) ? 1 : 0; } }
+    out.h = out.road.base + out.i; out.tunnel = out.road.tunnel?.[out.i] || 0; out.via = 0;
+    if (y < Infinity) { const d = viaductAt(x, z); if (d && y > d.y - 1.6) Object.assign(out, d, { off: 99, edge: 99, road: batiyol, h: batiyol.base + d.i, kerbed: 0, lift: 0, tunnel: 0, over: 0, via: 1 }); }
+    return out;
   },
   /** Nokta, except dışındaki bir yolun koridoruna (bariyer + pad) giriyor mu? */
   taken(x, z, except, i, pad = 0) { const n = except.near[i]; if (!n) return false; for (const [b, j] of n) { const q = b.query(x, z, j, pool[b.id]); if (depth(q) < pad) return true; } return false; },

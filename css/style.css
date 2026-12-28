@@ -8,7 +8,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2b3240; col
 /* ---------- Sürüş ekranı ---------- */
 #hud { position: fixed; inset: 0; pointer-events: none; text-shadow: 0 1px 5px rgba(10,14,24,.7); font-variant-numeric: tabular-nums; opacity: 0; visibility: hidden; transition: opacity .4s, visibility .4s; }
 #hud.on { opacity: 1; visibility: visible; }
-#lap { position: absolute; left: 20px; top: 16px; padding: 8px 14px 10px; border-radius: 6px; background: rgba(16,21,34,.34); }
+#lap { position: absolute; left: 20px; top: 16px; padding: 8px 14px 10px; border-radius: 6px; background: rgba(16,21,34,.64); }
 #lap .time { font-size: 40px; font-weight: 600; line-height: 1.05; } #tDelta { font-size: 24px; margin-left: 12px; }
 #cps { display: flex; gap: 4px; margin: 8px 0 8px; }
 #cps i { width: 20px; height: 4px; background: rgba(255,255,255,.32); transform: skewX(-24deg); transition: background .3s; } #cps i.gap { margin-left: 9px; } #cps i.done { background: var(--go); }
@@ -20,12 +20,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2b3240; col
 #where { position: absolute; left: 236px; bottom: 26px; display: grid; gap: 1px; font-size: 15px; color: var(--dim); } #goal { color: var(--ink); font-weight: 600; } #goal:empty { display: none; }
 #dial { position: absolute; right: 24px; bottom: 14px; width: 232px; height: 214px; } #dial svg { width: 100%; height: 100%; overflow: visible; } #dial text { fill: #fff; font-family: inherit; text-anchor: middle; }
 #msg { position: absolute; left: 0; right: 0; top: 18%; text-align: center; font-size: 30px; font-weight: 600; opacity: 0; transform: translateY(-6px); transition: opacity .25s, transform .25s; } #msg.on { opacity: 1; transform: none; } #msg small { display: block; font-size: 18px; font-weight: 500; }
-#prompt { position: absolute; left: 50%; bottom: 15%; transform: translate(-50%, 6px); padding: 8px 18px; border-radius: 4px; background: rgba(16,21,34,.62); font-size: 19px; font-weight: 600; white-space: nowrap; opacity: 0; transition: opacity .2s, transform .2s; } #prompt.on { opacity: 1; transform: translate(-50%, 0); }
+#prompt { position: absolute; left: 50%; bottom: 5%; transform: translate(-50%, 6px); padding: 8px 18px; border-radius: 4px; background: rgba(16,21,34,.62); font-size: 19px; font-weight: 600; white-space: nowrap; opacity: 0; transition: opacity .2s, transform .2s; } #prompt.on { opacity: 1; transform: translate(-50%, 0); }
 /* Yaya modu: yalnızca pusulalı radar, hedef, harita kısayolu ve ipucu kalır */
 #mkey { display: none; } #hud.foot #mkey { display: block; } #hud.foot :is(#lap, #stat, #dial, #place) { display: none; } #hud.foot #map { width: 164px; height: 164px; } #hud.foot #where { left: 202px; } #hud.foot ~ #sky { display: none; }
 
 /* Yarış göstergesi */
-#race, #hud.race #lap { display: none; } #hud.race #race { display: block; } #race { position: absolute; left: 20px; top: 16px; width: 236px; padding: 6px 14px 10px; border-radius: 6px; background: rgba(16,21,34,.46); }
+#race, #hud.race #lap { display: none; } #hud.race #race { display: block; } #race { position: absolute; left: 20px; top: 16px; width: 236px; padding: 6px 14px 10px; border-radius: 6px; background: rgba(16,21,34,.64); }
 #race .pos { line-height: 1; } #rPos { font-size: 62px; font-weight: 700; } #rOf { font-size: 28px; font-weight: 600; color: var(--dim); margin-left: 3px; }
 #race dl { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 14px; margin: 6px 0 9px; } #race dt { font-size: 13px; line-height: 1.2; color: var(--dim); } #race dd { margin: 0; font-size: 19px; line-height: 1.2; font-weight: 600; }
 #rGaps { display: grid; grid-template-columns: 1fr auto; gap: 1px 10px; font-size: 15px; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.22); } #rGaps b { font-weight: 600; }
@@ -139,6 +139,14 @@ label:is(.paint, .accent, .pattern) { position: relative; } label.paint[hidden] 
 @media (max-width: 700px) { #sky.drive { top: 150px; left: 8px; transform: none; } }
 @media (max-width: 1000px) { #atlasBar p { display: none; } #atlasBar { justify-content: space-between; } }
 @media (max-width: 700px) { #where { left: 14px; bottom: 156px; } #dial { width: 160px; height: 148px; right: 10px; } #map { width: 128px; height: 128px; left: 12px; } #lap { left: 8px; } #lap .time { font-size: 30px; } #lap dl { display: none; } #stat { right: 16px; } }
+/* HUD köşeleri birbirine girmesin: uyarı yazıları panellerin arasında kalır, dar ve alçak pencerede köşeler küçülür */
+#msg { padding: 0 min(330px, 25vw); font-size: clamp(20px, 2.4vw, 30px); text-wrap: balance; }
+@media (max-width: 960px) and (min-width: 701px) { #sky.drive { left: auto; right: 12px; top: 134px; transform: none; } }
+@media (max-width: 700px) { #msg { top: max(18%, 216px); padding: 0 16px; } #prompt { bottom: max(40%, 318px); } }
+@media (max-width: 480px) { #lap, #race, #stat { zoom: .8; } }
+@media (max-height: 560px) { #lap, #race, #map, #dial, #where, #stat { zoom: .72; } #msg { top: 24%; } #prompt { bottom: 8%; } }
+@media (max-width: 960px) and (min-width: 701px) and (max-height: 620px) { #msg { top: 38%; } }
+@media (max-width: 960px) and (min-width: 701px) and (max-height: 420px) { #msg { top: 54%; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 #recBadge { position: fixed; z-index: 10001; left: 50%; top: 8px; transform: translateX(-50%); padding: 3px 12px; border-radius: 5px; background: rgba(140,20,14,.82); font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; pointer-events: none; }

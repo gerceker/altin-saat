@@ -96,6 +96,8 @@ for (let pass = 0; pass < 2; pass++) { const s = town.slice(); for (let j = 1; j
 export const inTown = (x, z) => town[clamp(Math.round((z - Z0) / T_CELL), 0, T_NZ) * N1 + clamp(Math.round((x - X0) / T_CELL), 0, T_NX)];
 /** Kaldırımlı yerleşim: kasabada (Hacıyatmaz) yolların kaldırımı yoktur. */
 export const kerbTown = (x, z) => { const t = inTown(x, z); return t && TOWNS[t - 1].kind !== 'kasaba' ? t : 0; };
+/** Kaldırımın yoldan yüksekliği (m): Yenişehir'de biraz daha yüksektir. */
+export const curbAt = (x, z) => { const t = inTown(x, z); return t && TOWNS[t - 1].kind === 'yenisehir' ? .17 : .13; };
 /** Yol kazılmadan önceki arazi. */
 export const wild = (x, z) => gridAt(natural, x, z);
 

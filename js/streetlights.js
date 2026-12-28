@@ -6,7 +6,7 @@ import { PI, abs, hypot, lerp, max, min, mod, rng, smooth } from './utils.js';
 import { track, START_S, checkpoints } from './track.js';
 import { net, roads, viewpoints, bays } from './network.js';
 import { cornerDepth } from './corners.js';
-import { FLATS, SCALE, WX, WZ } from './plan.js';
+import { FLATS, SCALE, WX, WZ, TOWNS as PLAN } from './plan.js';
 import { nearDeck } from './bridges.js';
 import { scene, ATMO, keepDry } from './scene.js';
 import { obstacle } from './obstacles.js';
@@ -31,7 +31,7 @@ const CONE = /* glsl */`float lampCone(vec3 toP){ float d = length(toP); return 
 /** @param busy [{ T, i, sd }] yol kenarında dolu yerler (levha, bayrak); @param extra direksiz lambalar (kanopi, küre lamba): { x, y, z, power, white, reach, floor(x, z): zemin yüksekliği } */
 export function buildStreetLights(busy, extra = []) {
   const r = rng(58), list = [], q = {}, taken = [...busy, ...checkpoints.flatMap(s => [1, -1].map(sd => ({ T: track, i: track.idx(s), sd })))], put = (T, s, sd) => { let at = s, ok = false;
-    for (const d of [0, 6, -6, 10, -10]) { at = s + d; const i = T.idx(at), p = T.world(i, sd * poleAt(T, i, sd), 0, {}); if (at < 4 || at > T.length - 4 || T.cross && T.cross[i] < 13 || cornerDepth(p.x, p.z) > -.4 && cornerDepth(p.x, p.z) < 1e3 || !T.closed && T.style !== 'city' && (sd > 0 ? T.padR : T.padL)[i] > 5 && !T.rail[sd > 0 ? 1 : 0][i]) continue; if ((T !== track || abs(at - START_S) > 9) && !(T.style === 'city' && net.taken(p.x, p.z, T, i, -2.4)) && !(T.style !== 'city' && T.near[i] && net.taken(p.x, p.z, T, i, 1.2)) && !nearDeck(T, i, 1) && !(abs(T.query(p.x, p.z, -1, q).lat) < T.hw && !q.over) /* yol kendi üstüne kıvrılıyorsa direk öbür kolun asfaltında kalmasın */ && !taken.some(b => b.T === T && b.sd === sd && min(mod(b.i - i, T.N), mod(i - b.i, T.N)) * T.ds < 4.5)) { ok = true; break; } }
+    for (const d of [0, 6, -6, 10, -10]) { at = s + d; const i = T.idx(at), p = T.world(i, sd * poleAt(T, i, sd), 0, {}); if (at < 4 || at > T.length - 4 || T.boulevard?.[i] /* bulvarın direkleri refüjdedir */ || T.cross && T.cross[i] < 13 || cornerDepth(p.x, p.z) > -.4 && cornerDepth(p.x, p.z) < 1e3 || !T.closed && T.style !== 'city' && (sd > 0 ? T.padR : T.padL)[i] > 5 && !T.rail[sd > 0 ? 1 : 0][i]) continue; if ((T !== track || abs(at - START_S) > 9) && !(T.style === 'city' && net.taken(p.x, p.z, T, i, -2.4)) && !(T.style !== 'city' && T.near[i] && net.taken(p.x, p.z, T, i, 1.2)) && !nearDeck(T, i, 1) && !(abs(T.query(p.x, p.z, -1, q).lat) < T.hw && !q.over) /* yol kendi üstüne kıvrılıyorsa direk öbür kolun asfaltında kalmasın */ && !taken.some(b => b.T === T && b.sd === sd && min(mod(b.i - i, T.N), mod(i - b.i, T.N)) * T.ds < 4.5)) { ok = true; break; } }
     if (!ok) return;
     const i = T.idx(at), off = (sd > 0 ? T.offR : T.offL)[i], pad = (sd > 0 ? T.padR : T.padL)[i], p = T.world(i, sd * poleAt(T, i, sd), 0, {}); T.query(p.x, p.z, i, q); const y = T.curb ? q.y + T.curb : max(visibleGround(p.x, p.z, q), q.y - .4), a = T.yaw[i] + (sd > 0 ? 0 : PI);
     const lens = new THREE.Vector3(p.x + Math.cos(a) * HEAD.x, y + HEAD.y, p.z - Math.sin(a) * HEAD.x), aim = T.world(i, sd * max(off - 7.6 - pad * .4, 0), 0, {}); list.push({ x: p.x, y, z: p.z, r: a, s: 1, T, i, sd, lens, aim: new THREE.Vector3(aim.x, aim.y, aim.z), t: r() * .62 }); };
@@ -44,22 +44,30 @@ export function buildStreetLights(busy, extra = []) {
   for (const T of roads) if (T !== track && !T.style) for (let s = 30, n = 0; s < T.length - 30; s += 42, n++) if (inTown(T.px[T.idx(s)], T.pz[T.idx(s)])) put(T, s, n & 1 ? -1 : 1);
   for (const v of viewpoints) for (const d of [-1, 1]) { const s = v.s + d * (v.len / 2 - 3); if (!list.some(l => l.T === v.road && l.sd === v.side && abs(l.i * l.T.ds - s) < 12)) put(v.road, s, v.side); }
 
+  /* Yenişehir'de direkler moderndir: ince gövde, düz LED, nötr beyaz */
+  for (const l of list) if (PLAN[inTown(l.x, l.z) - 1]?.kind === 'yenisehir') l.white = 1;
   for (const l of list) if (l.T?.style === 'city') obstacle(l.x, l.z, .13, .13, 0, l.y, 8); else solid(l.x, l.z, .22);
   const poles = list.slice(); for (const e of extra) list.push({ ...e, r: e.r || 0, s: 1, sd: 1, bare: true, t: r() * .3, lens: new THREE.Vector3(e.x, e.y, e.z), aim: new THREE.Vector3(e.x, e.y - 3, e.z) });
   /* --- Geometri: dişi flanş, kapaklı alt gövde, incelen direk, kavisli konsol, armatür --- */
   const steel = weather(new THREE.MeshStandardMaterial({ color: 0x5f6669, metalness: .55, roughness: .52 }), { amp: .30, freq: .8, rough: .15 });
   { const arm = new THREE.CatmullRomCurve3([[0, 7.1, 0], [0, 7.9, 0], [-.22, 8.5, 0], [-.95, 8.80, 0], [-2.45, 8.90, 0]].map(p => new THREE.Vector3(...p)));
     const head = new THREE.BoxGeometry(.82, .15, .31, 8, 3, 4), p = head.attributes.position; for (let k = 0; k < p.count; k++) { const u = p.getX(k) / .41, w = p.getZ(k) / .155, top = p.getY(k) > 0, n = 1 - .34 * smooth(.1, 1, u) - .12 * smooth(-.6, -1, u); p.setZ(k, p.getZ(k) * n); p.setY(k, top ? p.getY(k) * (1 - .55 * u * u) * (1 - .45 * w * w) : p.getY(k) * .5); } head.computeVertexNormals();
-    const rim = new THREE.BoxGeometry(.56, .035, .235), parts = [new THREE.BoxGeometry(.40, .04, .40).translate(0, .10, 0), ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => new THREE.CylinderGeometry(.016, .016, .07, 6).translate(a * .15, .14, b * .15)), new THREE.CylinderGeometry(.24, .28, .34, 12).translate(0, -.08, 0),
+    const rim = new THREE.BoxGeometry(.56, .035, .235), parts = [new THREE.BoxGeometry(.40, .04, .40).translate(0, .10, 0), ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => new THREE.CylinderGeometry(.016, .016, .07, 6).translate(a * .15, .14, b * .15)),
       new THREE.CylinderGeometry(.098, .105, 1.15, 12).translate(0, .68, 0), new THREE.CylinderGeometry(.074, .100, .10, 12).translate(0, 1.30, 0), new THREE.BoxGeometry(.012, .42, .11).translate(-.104, .72, 0), new THREE.CylinderGeometry(.046, .074, 5.9, 12).translate(0, 4.25, 0), new THREE.CylinderGeometry(.056, .056, .07, 12).translate(0, 7.12, 0),
       new THREE.TubeGeometry(arm, 18, .036, 8), new THREE.CylinderGeometry(.016, .016, 1.12, 6).rotateZ(.86).translate(-.44, 8.02, 0), head.translate(HEAD.x + .02, HEAD.y + .115, 0), rim.translate(HEAD.x - .01, HEAD.y + .052, 0), new THREE.CylinderGeometry(.045, .05, .07, 8).translate(HEAD.x + .18, HEAD.y + .20, 0)];
-    scatter(mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g)), steel, poles, { cell: 420, far: 900 }); }
+    scatter(mergeGeometries(parts.map(g => g.index ? g.toNonIndexed() : g)), steel, poles.filter(l => !l.white), { cell: 420, far: 900 });
+    const slim = [new THREE.CylinderGeometry(.19, .19, .035, 12).translate(0, .335, 0), ...[0, 1, 2, 3].map(k => new THREE.CylinderGeometry(.018, .018, .06, 6).translate(Math.cos(k * 1.5708 + .785) * .145, .375, Math.sin(k * 1.5708 + .785) * .145)), new THREE.CylinderGeometry(.115, .125, .2, 12).translate(0, .45, 0), new THREE.CylinderGeometry(.06, .11, 8.9, 12).translate(0, 4.45, 0), new THREE.BoxGeometry(2.6, .09, .09).translate(-1.3, 8.9, 0), new THREE.BoxGeometry(.9, .09, .34).translate(HEAD.x, HEAD.y + .075, 0)];
+    scatter(mergeGeometries(slim.map(g => g.toNonIndexed())), weather(new THREE.MeshStandardMaterial({ color: 0x39404a, metalness: .7, roughness: .38 }), { amp: .14 }), poles.filter(l => l.white), { cell: 420, far: 900 });
+    /* direkler düz beton kaideye oturur */
+    const conc = weather(new THREE.MeshStandardMaterial({ color: 0x9c988f, roughness: .92 }), { amp: .3, freq: .9 });
+    scatter(new THREE.CylinderGeometry(.25, .28, .34, 16).translate(0, .15, 0), conc, poles.filter(l => l.white), { cell: 420, far: 260 });
+    scatter(new THREE.CylinderGeometry(.30, .34, .34, 16).translate(0, -.09, 0), conc, poles.filter(l => !l.white), { cell: 420, far: 260 }); }
 
   /* Cam: her lamba kendi eşiğinde yanar, ısınırken turuncudan sarıya döner */
   { const lens = new THREE.BoxGeometry(.48, .05, .20, 6, 1, 3), p = lens.attributes.position; for (let k = 0; k < p.count; k++) if (p.getY(k) < 0) p.setY(k, -.018 - .035 * (1 - (p.getX(k) / .24) ** 2) * (1 - (p.getZ(k) / .1) ** 2)); lens.computeVertexNormals();
-    const mat = keepDry(new THREE.MeshStandardMaterial({ color: 0xb9b6aa, roughness: .22 })); mat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aT; varying float vT;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvT = aT;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vT;').replace('#include <emissivemap_fragment>', 'float on = smoothstep(vT, vT + .38, aLamp); totalEmissiveRadiance = mix(vec3(1., .30, .06), vec3(1., .72, .42), on) * (.015 + on * on * 21.);'); };
-    const im = new THREE.InstancedMesh(lens, mat, poles.length), m = new THREE.Matrix4(); lens.setAttribute('aT', new THREE.InstancedBufferAttribute(new Float32Array(poles.map(l => l.t)), 1)); poles.forEach((l, k) => im.setMatrixAt(k, m.makeRotationY(l.r).setPosition(l.lens))); im.frustumCulled = false; scene.add(im); }
+    const mat = keepDry(new THREE.MeshStandardMaterial({ color: 0xb9b6aa, roughness: .22 })); mat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aT, aW; varying float vT, vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvT = aT; vW = aW;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vT, vW;').replace('#include <emissivemap_fragment>', 'float on = smoothstep(vT, vT + .38, aLamp); totalEmissiveRadiance = mix(vec3(1., .30, .06), mix(vec3(1., .72, .42), vec3(1., .94, .86), vW), on) * (.015 + on * on * 21.);'); };
+    const im = new THREE.InstancedMesh(lens, mat, poles.length), m = new THREE.Matrix4(); lens.setAttribute('aT', new THREE.InstancedBufferAttribute(new Float32Array(poles.map(l => l.t)), 1)); lens.setAttribute('aW', new THREE.InstancedBufferAttribute(new Float32Array(poles.map(l => l.white || 0)), 1)); poles.forEach((l, k) => im.setMatrixAt(k, m.makeRotationY(l.r).setPosition(l.lens))); im.frustumCulled = false; scene.add(im); }
 
   /* --- Hale: kuru gecede küçük, yağmurda geniş ve puslu --- */
   const uH = { value: 900 }, halo = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap(l => l.lens.toArray()), 3)); g.setAttribute('aT', new THREE.Float32BufferAttribute(list.map(l => l.t), 1)); g.setAttribute('aW', new THREE.Float32BufferAttribute(list.map(l => l.white || 0), 1));

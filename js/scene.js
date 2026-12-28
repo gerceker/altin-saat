@@ -49,10 +49,13 @@ export const HAZE = /* glsl */`
   vec3 skyCol(vec3 d){ float h = max(d.y, 0.); return skyBand(d, h, exp(-h * 10.)); }
   /* Uzaktaki yüzeyin önüne giren hava: arkasındaki gökyüzünün alçak kuşağı. Dağ, ada ve deniz ufukta göğe karışır. */
   vec3 airCol(vec3 d){ float h = max(d.y, 0.) * .7; return skyBand(d, h, exp(-h * 10.)); }`;
-for (const l of Object.values(THREE.ShaderLib)) if (l.uniforms?.fogColor) { l.uniforms.uAtmo = { value: ATMO }; l.uniforms.uTube = { value: TUBE }; }
+/* Viyadük altları: [merkez x, z, eksen x, z]; yağmurda yarı kuru kalır (network kuruluşunda viaduct.js doldurur). */
+export const COVER = new Float32Array(8);
+for (const l of Object.values(THREE.ShaderLib)) if (l.uniforms?.fogColor) { l.uniforms.uAtmo = { value: ATMO }; l.uniforms.uTube = { value: TUBE }; l.uniforms.uCover = { value: COVER }; }
 /* Nokta tünel tüpünün içinde mi? x: 0 ya da 1, y: tünel boyunca kaçıncı parça (lambalar için). lo: yol yüzeyine göre alt sınır. */
 const TUBE_GLSL = /* glsl */`
-  uniform vec4 uTube[36];
+  uniform vec4 uTube[36]; uniform vec4 uCover[2];
+  float coverK(vec3 w){ float k = 0.; for (int i = 0; i < 2; i++) { vec4 a = uCover[i]; if (a.z == 0. && a.w == 0.) continue; vec2 d = w.xz - a.xy; k = max(k, smoothstep(54., 44., abs(dot(d, a.zw))) * smoothstep(5.8, 4., abs(dot(d, vec2(-a.w, a.z))))); } return k * step(w.y, 14.2); }
   vec2 tubeK(vec3 w, float lo){
     if (w.x < uTube[0].x || w.z < uTube[0].y || w.x > uTube[0].z || w.z > uTube[0].w) return vec2(0.);
     for (int i = 3; i < 35; i++) { vec4 a = uTube[i], b = uTube[i + 1]; vec2 ab = b.xz - a.xz; float t = clamp(dot(w.xz - a.xz, ab) / dot(ab, ab), 0., 1.); vec2 d = w.xz - a.xz - ab * t;
@@ -88,7 +91,8 @@ Object.assign(THREE.ShaderChunk, {
   C.lights_fragment_end += `\n#if defined( RE_IndirectDiffuse )\n reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * (1. - .7 * tube.x) + mix(material.diffuseColor, diffuseColor.rgb, .25) * vec3(1., .86, .66) * tube.x * (.42 + .42 * pow(.5 + .5 * cos(tube.y * 37.699), 2.));\n#endif\n#if defined( RE_IndirectSpecular )\n reflectedLight.indirectSpecular *= 1. - .8 * tube.x;\n#ifdef USE_CLEARCOAT\n clearcoatSpecularIndirect *= 1. - .8 * tube.x;\n#endif\n#endif\n`;
   C.opaque_fragment += '\ngl_FragColor.rgb = min( gl_FragColor.rgb, vec3( 400. ) );\n';                                   // yarım hassasiyetli hedefi taşıran parlama bloom'u bozmasın
   /* Yağmurda bütün çevre koyulaşır ve parlar. Kendi ıslaklığını hesaplayan ya da ıslanmayan malzemeler DRY tanımlar. */
-  C.metalnessmap_fragment += '\n#ifdef USE_FOG\n tubeDry = 1. - tubeK(cameraPosition + vFogDir, -2.5).x;\n#endif\n#if defined( USE_FOG ) && !defined( DRY )\n diffuseColor.rgb *= 1. - .30 * aWet; roughnessFactor *= 1. - .38 * aWet;\n#endif\n'; }
+  C.roughnessmap_fragment += '\n#ifdef USE_FOG\n { vec3 wp = cameraPosition + vFogDir; tubeDry = (1. - tubeK(wp, -2.5).x) * (1. - .8 * coverK(wp)); }\n#endif\n';
+  C.metalnessmap_fragment += '\n#if defined( USE_FOG ) && !defined( DRY )\n diffuseColor.rgb *= 1. - .30 * aWet; roughnessFactor *= 1. - .38 * aWet;\n#endif\n'; }
 /** Malzemeyi genel ıslanmanın dışında tutar (ilk derlemeden önce çağrılır). */
 export const keepDry = m => { m.defines = { ...m.defines, DRY: '' }; return m; };
 /** Hava ve saatle ayarlanan malzemeler: unlit = ışık almayanlar (ortam parlaklığıyla çarpılır), decals = ıslanınca silinen yol lekeleri, reflectors = [malzeme, gündüz gücü]. */

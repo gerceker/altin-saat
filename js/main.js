@@ -14,7 +14,7 @@ import { coastDist } from './land.js';
 import { buildRoadside } from './roadside.js';
 import { buildBridges } from './bridges.js';
 import { buildTunnel, inTunnel } from './tunnel.js';
-import { buildTowns, updateTowns, primeTowns, stats as townStats } from './towns.js';
+import { buildTowns, updateTowns, primeTowns, extraLamps, stats as townStats } from './towns.js';
 import { buildScenery, cullDistant, primeScenery, stats } from './scenery.js';
 import { CARS, recordKey, paintKey } from './cars.js';
 import { buildCar } from './carBuilder.js';
@@ -81,7 +81,7 @@ await progress('YÜZEYLER İŞLENİYOR...', .2, .28); Object.assign(textures, cr
 await progress('HARİTA YÜKLENİYOR...', .28, .42);
 const env = createEnvironment(), { sky, placeSun } = env, groundMat = buildTerrain(textures), { flagMats, road, busy } = buildRoadside(textures, groundMat); buildBridges(textures); await buildTunnel(); compileAhead();
 await progress('ŞEHİRLER KURULUYOR...', .42, .52); await buildTowns(textures); compileAhead();
-await progress('ORMANLAR EKİLİYOR...', .52, .62); buildScenery(textures); const lamps = buildStreetLights(busy); await buildTraffic(lamps.list); camera.layers.enable(DETAIL_LAYER); compileAhead();
+await progress('ORMANLAR EKİLİYOR...', .52, .62); buildScenery(textures); const lamps = buildStreetLights(busy, extraLamps); await buildTraffic(lamps.list); camera.layers.enable(DETAIL_LAYER); compileAhead();
 await progress('ARAÇLAR ISINIYOR...', .62, .66); const waiting = setInterval(() => { if (share() < 1) { splash.say('ARAÇLAR İNDİRİLİYOR...'); splash.at(.62 + .16 * share()); } }, 200), list = await files, models = Object.fromEntries(Object.keys(LOAD).map((id, i) => [id, list[i]])); clearInterval(waiting); if (models.f40) Object.assign(CARS.f40, F40_LOOK); for (const id in models) CARS[id].off = id !== 'f40' && !models[id];
 const carView = buildCar(models), skids = createSkids(), smoke = createSmoke(), rainFx = createRain(), carLights = createCarLights(carView), reflections = createReflections(sky, carView), rivalView = createRivalView(carView), raceKit = createRaceKit();
 
