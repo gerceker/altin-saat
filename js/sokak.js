@@ -133,11 +133,11 @@ export function buildSokak(C, textures) {
     if (turn) { lay('paint', [P(.32, .09), P(.32, .55), P(.5, .55), P(.5, .09)], PAINT); tri(P(-.05, .5), P(.41, 1.05), P(.87, .5)); } else tri(P(.6, -.4), P(.6, .4), P(2.1, 0)); };
   for (const T of streets) for (const s of crossings(T)) { for (const e of [-8.1, 8.1]) { const x = s + e; if (x < 3 || x > T.length - 3) continue; for (const sd of [-1, 1]) ramp(T, x, sd, T.hw); }
     for (const way of [1, -1]) { const x = s - way * 19; if (x < 6 || x > T.length - 6 || T.cross[T.idx(x)] < 12) continue; const a = at(T, x, 0); if (home(a[0], a[2])) arrow(T, x, way * T.lane, way, 0); } }
-  const under = s => viaducts.some(v => abs(s - v.s) < v.half + 14);
+  const under = s => viaducts.some(v => abs(s - v.s) < v.half + 14), near = s => viaducts.some(v => abs(s - v.s) < v.half + 52);
   for (const s of crossings(bv)) { if (s < boulevard.i0 * bv.ds || s > boulevard.i1 * bv.ds) continue; const round = boulevard.rounds.some(v => abs(v.s - s) < 12);
     if (!round) for (const e of [-8.1, 8.1]) for (const sd of [-1, 1]) ramp(bv, s + e, sd, bv.offR[bv.idx(s + e)]);
     for (const way of [1, -1]) { const x = s - way * (round ? 30 : 21); if (bv.cross[bv.idx(x)] < 12) continue;
-      if (under(x)) { arrow(bv, x, way * 6.55, way, 0); arrow(bv, x, way * 9.75, way, 1); } else { arrow(bv, x, way * 2.9, way, 0); arrow(bv, x, way * 6.3, way, 0); arrow(bv, x, way * 9.7, way, 1); } } }
+      if (under(x)) { arrow(bv, x, way * 9.95, way, 0); arrow(bv, x, way * 13.15, way, 1); } else { arrow(bv, x, way * 2.9, way, 0); arrow(bv, x, way * 6.3, way, 0); arrow(bv, x, way * 9.7, way, near(x) ? 0 : 1); if (near(x)) arrow(bv, x, way * 13.1, way, 1); } } }
 
   /* --- Döner kavşağa giren sokaklarda taralı ayırıcı ada --- */
   for (const v of boulevard.rounds) for (const T of streets) { const w = T.query(v.x, v.z, -1, {}); if (abs(w.lat) > 6 || w.over > 4) continue;
@@ -172,7 +172,7 @@ export function buildSokak(C, textures) {
   const grate = iron((g, w, h) => { g.fillStyle = '#4a4844'; g.fillRect(0, 0, w, h); g.fillStyle = '#0b0c0d'; for (let y = 12; y < h - 14; y += 18) g.fillRect(12, y, w - 24, 9); }, 64, 128);
   const lids = [], grates = [];
   const iz = (T, from, to, hw) => { for (let s = from, n = T.id | 0; s < to; s += 27, n++) { const i = T.idx(s); if (T.cross[i] < 7) continue; const sd = n & 1 ? 1 : -1;
-      const a = at(T, s, sd * (T === bv ? 6.6 : n % 3 ? T.lane * .55 : .5), .004); if (home(a[0], a[2]) && !(onRoad(a[0], a[2], 0) && q.road !== T)) lids.push({ x: a[0], y: a[1], z: a[2], r: r() * 6.3, s: 1 });
+      const a = at(T, s, sd * (T === bv ? under(s) ? 10 : 6.6 : n % 3 ? T.lane * .55 : .5), .004); if (home(a[0], a[2]) && !(onRoad(a[0], a[2], 0) && q.road !== T)) lids.push({ x: a[0], y: a[1], z: a[2], r: r() * 6.3, s: 1 });
       const j = T.idx(s + 11); if (T.cross[j] < 7) continue; const l = -sd * (hw(j) - .3), b = at(T, s + 11, l, .004), f = frame(T, s + 11); if (home(b[0], b[2])) grates.push({ x: b[0], y: b[1], z: b[2], r: atan2(f.tx, f.tz), s: 1 }); } };
   for (const T of streets) iz(T, 17, T.length - 12, () => T.hw);
   iz(bv, boulevard.i0 * bv.ds + 20, boulevard.i1 * bv.ds - 20, i => bv.offR[i]);

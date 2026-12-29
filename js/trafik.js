@@ -2,7 +2,7 @@
    Her levha anlamının olduğu yere konur; yeri yol ağından bulunur, elle koordinat verilmez. Işıklar yalnız görseldir. */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { net, roads, mouths, viewpoints, boulevard } from './network.js';
+import { net, roads, mouths, viewpoints, boulevard, nearDeck } from './network.js';
 import { schoolZones } from './yenisehir.js';
 import { trunks, signs } from './sokak.js';
 import { cornerDepth } from './corners.js';
@@ -31,7 +31,7 @@ export async function buildTraffic(lamps = []) {
   /** r yolunda s metresinde, dir yönünde giden sürücünün sağında (lat: orta çizgiden) bir yer; dolu ise geriye kaydırılır. */
   const spot = (r, s, dir, lat, gap) => { for (let back = 0; back <= 7.5; back += 1.5) { const at = s - dir * back; if (at < 2 || at > r.length - 2) continue; const i = r.idx(at), l = typeof lat === 'function' ? lat(i) : lat, p = r.world(i, dir * l, 0, {}); if (!free(p.x, p.z, gap)) continue; return { x: p.x, z: p.z, y: getGroundHeight(p.x, p.z), r: r.yaw[i] + (dir > 0 ? 0 : PI), s: 1, i }; } return null; };
   const keep = p => { placed.push([p.x, p.z]); solid(p.x, p.z, .09); };
-  const post = (kind, r, s, dir, lat, gap) => { const p = spot(r, s, dir, lat, gap); if (p) { list[kind].push(p); keep(p); } return p; };
+  const post = (kind, r, s, dir, lat, gap) => { const p = spot(r, s, dir, lat, gap); if (p && !nearDeck(p.x, p.z, .8)) { list[kind].push(p); keep(p); } return p; };
   const beside = (r, d = .9) => dirLat => i => half(r, i, dirLat) + d;
 
   /* --- 1) Sokakların dur çizgisine yaklaşımları: hangi yola geliniyor, sokak orada bitiyor mu? --- */

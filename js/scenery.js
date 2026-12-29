@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PI, sin, cos, abs, max, min, hypot, floor, clamp, lerp, smooth, rng, fbm } from './utils.js';
-import { roads } from './network.js';
+import { roads, nearDeck } from './network.js';
 import { coastDist, inTown } from './land.js';
 import { scene, uTime } from './scene.js';
 import { weather } from './textures.js';
@@ -156,8 +156,8 @@ export function buildScenery({ needleTex, leafTex, grassTex, soil }) {
     for (const g of gardens) if (g.v !== undefined && g.x >= x0 && g.x < x0 + QUAD && g.z >= z0 && g.z < z0 + QUAD) { if (first) solid(g.x, g.z, .3 * g.s); low.push(instanced(broads[g.v], leafMat, [{ x: g.x, y: landAt(g.x, g.z) - .1, z: g.z, r: 1, s: g.s, c: hsl(.23, .2, .66) }], { name: 'cinar' })); }
     /* Banket ve yol kenarı otları: ormanda uzun yeşil, açıkta kısa ve sarı */
     for (const s of subs) { const list = verge.get(floor((s.x - X0) / SUB) + 512 * floor((s.z - Z0) / SUB)); if (!list) continue; const g = [];
-      for (const [T, i] of list) for (const sd of [-1, 1]) for (let n = 0; n < 3; n++) { const off = (sd > 0 ? T.offR : T.offL)[i], pad = (sd > 0 ? T.padR : T.padL)[i], lat = sd * (r() < .4 ? off + 1 + r() * 18 : lerp(T.hw + pad + 1.2, off + 9, r() ** .9)), along = (r() - .5) * 4, x = T.px[i] - T.tz[i] * lat + T.tx[i] * along, z = T.pz[i] + T.tx[i] * lat + T.tz[i] * along;
-        T.query(x, z, i, q); if (T.tunnel?.[q.i] || abs(q.lat) < T.hw + pad + 1.1 || gridAt(roadDist, x, z) < -1 && abs(q.lat) > q.off + 1 || fbm(x * .16, z * .16, 2) < .36 + r() * .14) continue; const lush = gridAt(woods, x, z), high = abs(q.lat) - q.off > .4 && r() < .3 + lush * .45, sz = (.45 + r() * .8) * (high ? 1 + lush * .7 : 1);
+      for (const [T, i] of list) for (const sd of [-1, 1]) for (let n = 0; n < 3; n++) { const off = (sd > 0 ? T.offR : T.offL)[i], pad = (sd > 0 ? T.padR : T.padL)[i], lat = sd * (r() < .4 ? off + 1 + r() * 18 : lerp(max(T.hw, T.paved[i]) + pad + 1.2, off + 9, r() ** .9)), along = (r() - .5) * 4, x = T.px[i] - T.tz[i] * lat + T.tx[i] * along, z = T.pz[i] + T.tx[i] * lat + T.tz[i] * along;
+        T.query(x, z, i, q); if (nearDeck(x, z, 1) || T.tunnel?.[q.i] || abs(q.lat) < max(T.hw, T.paved[q.i]) + pad + 1.1 || gridAt(roadDist, x, z) < -1 && abs(q.lat) > q.off + 1 || fbm(x * .16, z * .16, 2) < .36 + r() * .14) continue; const lush = gridAt(woods, x, z), high = abs(q.lat) - q.off > .4 && r() < .3 + lush * .45, sz = (.45 + r() * .8) * (high ? 1 + lush * .7 : 1);
         if (onOther(T, i, x, z, .35 + .5 * sz)) continue;
         g.push({ x, y: visibleGround(x, z, q) - .03, z, r: r() * 6.3, s: [sz, sz * (.75 + r() * .5), sz], c: r() < lush * .85 ? hsl(.20 + r() * .07, .12 + r() * .14, .46 + r() * .30) : high ? hsl(.105 + r() * .03, .12 + r() * .12, .60 + r() * .24) : tint(.5) }); }
       s.tufts = instanced(faded(tufts[(key + (s.x > x0 ? 1 : 0)) % 3], GRASS), grassMat, g, { cast: false, layer: DETAIL_LAYER, name: 'ot' }); }

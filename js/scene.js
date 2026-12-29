@@ -55,7 +55,7 @@ for (const l of Object.values(THREE.ShaderLib)) if (l.uniforms?.fogColor) { l.un
 /* Nokta tünel tüpünün içinde mi? x: 0 ya da 1, y: tünel boyunca kaçıncı parça (lambalar için). lo: yol yüzeyine göre alt sınır. */
 const TUBE_GLSL = /* glsl */`
   uniform vec4 uTube[36]; uniform vec4 uCover[2];
-  float coverK(vec3 w){ float k = 0.; for (int i = 0; i < 2; i++) { vec4 a = uCover[i]; if (a.z == 0. && a.w == 0.) continue; vec2 d = w.xz - a.xy; k = max(k, smoothstep(54., 44., abs(dot(d, a.zw))) * smoothstep(5.8, 4., abs(dot(d, vec2(-a.w, a.z))))); } return k * step(w.y, 14.2); }
+  float coverK(vec3 w){ float k = 0.; for (int i = 0; i < 2; i++) { vec4 a = uCover[i]; if (a.z == 0. && a.w == 0.) continue; vec2 d = w.xz - a.xy; k = max(k, smoothstep(54., 44., abs(dot(d, a.zw))) * smoothstep(9.1, 7.3, abs(dot(d, vec2(-a.w, a.z))))); } return k * step(w.y, 14.2); }
   vec2 tubeK(vec3 w, float lo){
     if (w.x < uTube[0].x || w.z < uTube[0].y || w.x > uTube[0].z || w.z > uTube[0].w) return vec2(0.);
     for (int i = 3; i < 35; i++) { vec4 a = uTube[i], b = uTube[i + 1]; vec2 ab = b.xz - a.xz; float t = clamp(dot(w.xz - a.xz, ab) / dot(ab, ab), 0., 1.); vec2 d = w.xz - a.xz - ab * t;

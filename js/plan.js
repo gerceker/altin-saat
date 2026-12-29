@@ -106,11 +106,20 @@ export const TOWNS = [
 /** Yenişehir'in ana bulvarı: batı yolunun şehirdeki parçası genişler. from–to tam genişlik (resim pikseli);
     rounds: ortası adalı döner kavşaklar; rampa: köprü ayaklarından şehre inen kollar. */
 export const BOULEVARD = { from: [552, 582.5], to: [662, 599], rounds: [[605, 592.3], [650, 597.3]],
-  /* Döner kavşakların üstünden geçen iki şeritli viyadük (m): yarı boy, düz tepe, yükseklik, tabliye yarı genişliği.
+  /* Döner kavşakların üstünden geçen, her yönde iki şeritli viyadük (m): yarı boy, düz tepe, yükseklik, tabliye yarı genişliği; altında bulvarın yarı genişliği (spread).
      Ayakları komşu sokaklara (merkezden 133 m) varmadan yere iner: hiçbir sokak kapanmaz. */
-  viaduct: { half: 122, flat: 22, rise: 7.2, width: 4.4 },
+  viaduct: { half: 122, flat: 22, rise: 7.2, width: 7.7, spread: 15.4 },
   /* Yaya üst geçitleri */
   foot: [[582.6, 591.1], [627.4, 594.8]] };
+/* Doğu kavşağı (bulvar, Yenişehir Girişi, Körfez Otoyolu): dört sol dönüş, her biri tek yönlü iki şeritli serbest tabliye. Zemindeki kavşak olduğu gibi kalır.
+   from / to: ayrıldığı ve indiği kol; via: düğüme göre [doğu, güney] metre; level: 0 alt kat, 1 üst kat. Karşılıklı kollar aynı kattadır. */
+export const INTERCHANGE = { name: 'Yenişehir Kavşağı', at: [704, 600], width: 4.4, levels: [7, 16.6],
+  decks: [
+    { from: 'guney', to: 'bati', level: 0, via: [[5, 108], [1, 66], [-14, 28], [-45, -3], [-82, -18], [-112, -19]] },
+    { from: 'kuzey', to: 'dogu', level: 0, via: [[-4, -106], [5, -62], [23, -22], [50, 24], [92, 58], [140, 76]] },
+    { from: 'bati', to: 'kuzey', level: 1, via: [[-116, 19], [-58, 25], [-10, 15], [17, -22], [30, -76], [42, -122], [62, -170]] },
+    { from: 'dogu', to: 'guney', level: 1, via: [[168, 34], [105, 20], [50, 20], [6, 44], [-22, 86], [-40, 134], [-52, 180]] },
+  ] };
 export const RAMPS = {
   nisan: [[537.4, 546], [546, 545], [554.5, 547], [561.5, 553], [565, 562.5]],
   varol: [[701.5, 690.7], [698, 682], [691, 676], [682, 673]],

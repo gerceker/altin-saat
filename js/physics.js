@@ -3,7 +3,7 @@
    Yerel eksenler: ileri = -Z, sağ = +X, yukarı = +Y. Pozitif yaw ve direksiyon = sola. */
 import { PI, sin, cos, abs, min, max, hypot, sqrt, atan2, exp, sign, floor, clamp, lerp, smooth, damp, approach, wrapPi, mod, curve } from './utils.js';
 import { track, START_S } from './track.js';
-import { net } from './network.js';
+import { net, nearDeck } from './network.js';
 import { obstaclesAt, overlap } from './obstacles.js';
 import { dirtHeight } from './dirt.js';
 
@@ -67,7 +67,7 @@ export class Car {
     this.heave = this.heaveV = 0; this.press = 1;             // gövdenin yola göre dikey oynaması; tekerleri yere bastıran ivme / g
     this.strain = this.load = 0; this.water = 0; this.bridge = false; this.thump = 0; this.panel = 0;
     for (const w of this.wheels) w.w = w.slide = w.rho = w.kappa = w.water = w.bump = w.soil = w.step = w.dy = 0;
-    net.query(this.x, this.z, road.base + i, this.q); this.hint = this.q.h;
+    net.query(this.x, this.z, road.base + i, this.q, this.y); this.hint = this.q.h;
     this.ground(); this.ySprung = this.y; this.savePrev();
   }
   savePrev() { this.prev = { x: this.x, y: this.y, z: this.z, yaw: this.yaw, gp: this.gp, gr: this.gr, sf: this.sf, sr: this.sr, heave: this.heave }; }
@@ -282,7 +282,8 @@ export class Car {
       net.query(this.x + rx, this.z + rz, this.hint, q, this.y);
       const mid = q.road.median[q.i] && abs(q.lat) < .44, side = mid ? .44 - abs(q.lat) : abs(q.lat) - (q.off - .12), end = q.over - .8;          // end: çıkmaz sokağın sonu
       let pen = side, nx, nz; if (end > 0 && end > side) { const sd = q.i < q.road.N / 2 ? 1 : -1; pen = end; nx = q.tx * sd; nz = q.tz * sd; }
-      else { if (side <= 0) continue; const sd = mid ? sign(q.lat) || 1 : -sign(q.lat); nx = -q.tz * sd; nz = q.tx * sd; }                  // bariyerden yola bakan normal
+      else { if (side <= 0 || side > 2.5 && nearDeck(this.x + rx, this.z + rz, 7)) continue;      /* kolun yanında yolun sınır çizgisinden metrelerce ötede olan köşe bariyere değmiyordur: geri fırlatılmaz */
+        const sd = mid ? sign(q.lat) || 1 : -sign(q.lat); nx = -q.tz * sd; nz = q.tx * sd; }                  // bariyerden yola bakan normal
       this.x += nx * pen; this.z += nz * pen; this.contact = true;
       const pvx = this.vx + this.yawRate * rz, pvz = this.vz - this.yawRate * rx, vn = pvx * nx + pvz * nz;
       if (vn < 0) {

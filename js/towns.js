@@ -2,7 +2,7 @@
    Binalar yol koridorlarıyla ve birbirleriyle çakışmaz. */
 import * as THREE from 'three';
 import { PI, min, max, hypot, floor, rng } from './utils.js';
-import { roads } from './network.js';
+import { roads, decks } from './network.js';
 import { inTown, coastDist } from './land.js';
 import { TOWNS } from './plan.js';
 import { obstacle } from './obstacles.js';
@@ -31,6 +31,7 @@ const corridor = (r, i, sd) => (sd > 0 ? r.offR : r.offL)[i] + (r.style === 'cit
 function paveRoads() {
   for (const r of roads) for (let i = 0; i < r.N; i++) { if (r.style !== 'city' && !inTown(r.px[i], r.pz[i]) && i % 4) continue; const tx = r.tx[i], tz = r.tz[i], x = r.px[i], z = r.pz[i];
     for (let lat = -corridor(r, i, -1), R = corridor(r, i, 1); lat <= R; lat += 1.2) occ[slot(x - tz * lat, z + tx * lat)] = 1; }
+  for (const r of decks) for (let i = 0; i < r.N; i++) for (let lat = -r.hw - 1.5; lat <= r.hw + 1.5; lat += 1.2) occ[slot(r.px[i] - r.tz[i] * lat, r.pz[i] + r.tx[i] * lat)] = 1;
 }
 /** Merkezi (x, z), yarı ölçüleri (hw, hd), eksenleri yaw olan dikdörtgen boş ve yerleşimin içinde mi? */
 function vacant(town, x, z, hw, hd, yaw) {

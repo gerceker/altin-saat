@@ -1,12 +1,12 @@
 /* Mini harita: aracın yönüne göre dönen yakın radar; N ile bütün yolların görünümüne geçer. Haritada işaretlenen hedef de burada görünür. */
 import { PI, sin, cos, min, max, hypot, smooth, damp } from './utils.js';
 import { track, checkpoints, HALF_W } from './track.js';
-import { roads, tunnels } from './network.js';
+import { roads, tunnels, decks } from './network.js';
 import { pathOf, carIcon, walkerIcon } from './map.js';
 
 export function createRadar(canvas) {
   const g = canvas.getContext('2d'), S = canvas.width, R = S / 2 - 4;
-  const road = pathOf(track), minor = new Path2D(), streets = new Path2D(); for (const T of roads) if (T !== track) (T.style === 'city' ? streets : minor).addPath(pathOf(T));
+  const road = pathOf(track), minor = new Path2D(), streets = new Path2D(); for (const T of roads) if (T !== track) (T.style === 'city' ? streets : minor).addPath(pathOf(T)); for (const D of decks) minor.addPath(pathOf(D));
   const gates = checkpoints.map(s => { const i = track.idx(s); return { x: track.px[i], z: track.pz[i], nx: -track.tz[i], nz: track.tx[i] }; });
   const ext = n => [min(...roads.map(T => min(...T[n]))), max(...roads.map(T => max(...T[n])))], [x0, x1] = ext('px'), [z0, z1] = ext('pz');
   const full = { k: min((S - 60) / (x1 - x0), (S - 60) / (z1 - z0)), x: (x0 + x1) / 2, z: (z0 + z1) / 2 };

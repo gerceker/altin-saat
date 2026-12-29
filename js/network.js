@@ -7,7 +7,7 @@ import { lay } from './lay.js';
 import { buildCorners, cornerDepth } from './corners.js';
 import { coastDist, wild, inTown, curbAt, HARBOR } from './land.js';
 import { townStreets, STREET, LANE } from './streets.js';
-import { ROADS, LINKS, OVAL, TOWNS, BRIDGE_NAMES, TUNNEL, BOULEVARD, RAMPS, WX, WZ } from './plan.js';
+import { ROADS, LINKS, OVAL, TOWNS, BRIDGE_NAMES, TUNNEL, BOULEVARD, RAMPS, INTERCHANGE, WX, WZ } from './plan.js';
 
 /** Ev sahibi yolun, resim noktasına en yakın yerindeki yüksekliği. */
 const at = (r, p) => r.query(WX(p[0]), WZ(p[1]), -1, {}).y;
@@ -50,7 +50,7 @@ for (const r of roads) if (r.style === 'city' || r === liman) { r.rail[0].fill(0
 track.ends = [null, null];
 const BASE = []; { let n = 0; for (const r of roads) { BASE.push(n); r.base = n; n += r.N; } }
 /** Ağ çapında örnek numarası: yolu ve örneği tek sayıda taşır (fiziğin ipucu). */
-const roadOf = h => { let k = roads.length - 1; while (h < BASE[k]) k--; return roads[k]; };
+const roadOf = h => { let k = roads.length - 1; while (h < BASE[k]) k--; return roads[k]; };   // serbest tabliyelerin numaraları sondadır: net.query ayrıca bakar
 
 /* --- Kavşaklar: 45 m içindeki komşu yolun en yakın örneği önceden bulunur --- */
 { const q = {}, grid = new Map(), cell = (x, z) => Math.floor(x / 52) * 4096 + Math.floor(z / 52);   // 52 m'lik karede ve komşularında örneği olan yollar: ötekiler hiç sorgulanmaz
@@ -106,7 +106,8 @@ export const boulevard = { road: batiyol, median: .9, rounds: [], R: 21, island:
   boulevard.rounds = BOULEVARD.rounds.map(p => { const i = T.query(WX(p[0]), WZ(p[1]), -1, q).i; return { i, s: i * T.ds, x: T.px[i], z: T.pz[i], y: T.py[i] }; });
   T.boulevard = new Uint8Array(T.N);
   for (let i = 0; i < T.N; i++) { const d = i * T.ds, k = smooth(a - RAMP, a, d) * smooth(b + RAMP, b, d); if (k <= 0) continue;
-    let half = lerp(T.offR[i], HALF, k); for (const r of boulevard.rounds) { const e = abs(d - r.s); if (e < boulevard.R) half = max(half, Math.sqrt(boulevard.R ** 2 - e * e)); }
+    let half = lerp(T.offR[i], HALF, k); const V = BOULEVARD.viaduct; for (const r of boulevard.rounds) half = max(half, lerp(half, V.spread, k * smooth(V.half + 55, V.half + 17, abs(d - r.s))));   // viyadüğün iki yanında da ikişer şerit kalsın
+    for (const r of boulevard.rounds) { const e = abs(d - r.s); if (e < boulevard.R) half = max(half, Math.sqrt(boulevard.R ** 2 - e * e)); }
     T.offR[i] = T.offL[i] = half; T.paved[i] = lerp(T.paved[i], T.hw, k); T.padL[i] = T.padR[i] = (half - T.paved[i]) * smooth(0, .35, k); T.boulevard[i] = k > .5 ? 1 : 0; T.rail[0][i] = T.rail[1][i] = 0; T.kerb[i] = false; }
   boulevard.i0 = T.boulevard.indexOf(1); boulevard.i1 = T.boulevard.lastIndexOf(1);
   T.cross = Float32Array.from({ length: T.N }, (_, i) => { let d = 99; for (const [o] of T.near[i] || []) if (o.style === 'city') { o.query(T.px[i], T.pz[i], -1, q); if (q.over < 8 && abs(q.tx * T.tx[i] + q.tz * T.tz[i]) < .8) d = min(d, abs(q.lat) - 1.25); } return d; }); }
@@ -118,6 +119,49 @@ export const viaducts = boulevard.rounds.map(r => ({ ...BOULEVARD.viaduct, s: r.
 export function viaductRise(v, s) { const d = abs(s - v.s); if (d >= v.half) return 0; if (d <= v.flat) return v.rise;
   const e = .2, t = (v.half - d) / (v.half - v.flat); return v.rise * (t < e ? t * t / (2 * e * (1 - e)) : t < 1 - e ? (t - e / 2) / (1 - e) : 1 - (1 - t) ** 2 / (2 * e * (1 - e))); }
 const vq = {};
+/* --- Katlı kavşak: serbest tabliyeler. Yol ağına (roads) girmezler; kavşak, kaldırım, arazi hesabı yapmazlar, yalnız kendi yüksekliğindeki araca görünürler --- */
+/* Bulvarın bitiminden doğu kavşağına kadar batı yolu da her yönde iki şerittir: katlı kavşağın kolları geniş yola iner */
+{ const T = batiyol, e = boulevard.i1 * T.ds; T.wide = new Uint8Array(T.N);
+  for (let i = 0; i < T.N; i++) { const k = smooth(e - 34, e + 26, i * T.ds); if (!k) continue; T.paved[i] = max(T.paved[i], lerp(T.paved[i], korfez.hw, k)); T.offL[i] = T.offR[i] = max(T.offR[i], T.paved[i] + 1.9); T.padL[i] *= 1 - k; T.padR[i] *= 1 - k; T.wide[i] = i * T.ds > e ? 1 : 0; if (i * T.ds > e + 55 && i * T.ds < T.length - 85) T.median[i] = 1; } }   /* kavşağın ve şehrin ağzı açık kalır */
+export const decks = [];
+{ const W = INTERCHANGE.width, N0 = [WX(INTERCHANGE.at[0]), WZ(INTERCHANGE.at[1])];
+  /* kol: [ev sahibi yol, düğümden dışarı gidişin s yönü] */
+  const LEGS = { kuzey: [korfez, 1], guney: [korfez, -1], bati: [batiyol, -1], dogu: [yenibag, -1] };
+  /** Kolun düğümden d metre ötesinde, gidiş yönünün sağında duran nokta; extra: asfalttan daha da dışarı. out: düğümden uzaklaşan akım */
+  const beside = (name, d, extra, out) => { const [r, way] = LEGS[name], s0 = r.query(N0[0], N0[1], -1, {}).s, i = r.idx(clamp(s0 + way * d, 2, r.length - 2)), k = out ? way : -way, tx = r.tx[i] * k, tz = r.tz[i] * k, lat = r.paved[i] + W - 2.4 + extra; return [r.px[i] - tz * lat, r.pz[i] + tx * lat]; };
+  const smoothly = t => t <= 0 ? 0 : t >= 1 ? 1 : t < .2 ? t * t / .32 : t > .8 ? 1 - (1 - t) ** 2 / .32 : (t - .1) / .8;
+  INTERCHANGE.decks.forEach((D, n) => {
+    /* uçlar: önce yola yaslanan katılma şeridi, sonra yanına ayrılır; yükselme ayrıldıktan sonra başlar */
+    /* uç: yolun sağ şeritlerinin içinde başlar (-6.6), yana kayarak ayrılır. Batıda şehrin ilk sokağına değmemek için daha kısadır */
+    const END = leg => { const d0 = leg === 'bati' ? 142 : D.level ? 232 : 180; return [[d0 + 140, -6.6], [d0 + 96, -4], [d0 + 48, 1.8], [d0, 6.5]]; };
+    const pts = [...END(D.from).map(([d, e]) => beside(D.from, d, e, false)), ...D.via.map(([x, z]) => [N0[0] + x, N0[1] + z]), ...END(D.to).reverse().map(([d, e]) => beside(D.to, d, e, true))];
+    const R = makeRoad({ name: INTERCHANGE.name, note: 'Katlı kavşak', style: 'deck', color: '#1f6b3a', hw: W, narrow: W, margin: 0, ctrl: pts.map(([x, z]) => [x, 0, z]), blurXZ: 50, blurY: 1, bank: [0, 0], lane: 1.75 });
+    const hosts = [LEGS[D.from][0], LEGS[D.to][0]], under = (h, i) => { const q = h.query(R.px[i], R.pz[i], -1, {}); return { q, y: q.y }; };
+    const level = INTERCHANGE.levels[D.level], L0 = 126 /* taralı üçgen bitmeden kol yükselmez: yoksa üçgen havada kalır */, climb = min(level / .064, R.length / 2 - L0), i0 = R.idx(L0), i1 = R.idx(R.length - L0);
+    /* taban: katılma şeridinde ev sahibi yolun yüzeyi, ayrıldıktan sonra iki uç arasında düz; kırıklar yumuşatılır */
+    const a = under(hosts[0], i0).y, b = under(hosts[1], i1).y, base = Float32Array.from({ length: R.N }, (_, i) => i < i0 ? under(hosts[0], i).y + .04 : i > i1 ? under(hosts[1], i).y + .04 : lerp(a, b, (i - i0) / (i1 - i0)) + .04);
+    R.blur(base, 70, true); R.rise = new Float32Array(R.N);
+    /* ağız bölümünde taban yumuşatılmaz: yolun yüzeyine ve yatıklığına birebir oturur */
+    for (let i = 0; i < R.N; i++) { const s = i * R.ds, e = min(s, R.length - s), h = hosts[s < R.length / 2 ? 0 : 1], u = under(h, i), k = smooth(L0 + 24, L0 + 170, e); R.rise[i] = level * smoothly((e - L0) / climb); R.py[i] = lerp(u.y + .07, base[i], k) + R.rise[i];
+      R.bank[i] = h.bank[u.q.i] * Math.sign(h.tx[u.q.i] * R.tx[i] + h.tz[u.q.i] * R.tz[i]) * (1 - smooth(L0, L0 + 60, e)); }
+    R.offL.fill(W); R.offR.fill(W); R.paved.fill(W); R.kerb.fill(false); R.median.fill(0); R.rail[0].fill(0); R.rail[1].fill(0); R.walks = R.flat = null;
+    R.id = 100 + n; R.hosts = hosts; R.free = true;
+    decks.push(R);
+  });
+  /* Katılma şeridinde ev sahibi yolun bariyeri açılır */
+  for (const R of decks) for (let i = 0; i < R.N; i++) { if (R.rise[i] > 4.5) continue; for (const h of R.hosts) { const q = h.query(R.px[i], R.pz[i], -1, {}); if (q.over || abs(q.lat) > q.off + W + 1.5 || R.rise[i] > 1.6 && abs(abs(q.lat) - q.off) > W + 1.2) continue; const rail = h.rail[q.lat > 0 ? 1 : 0]; for (let d = -3; d <= 3; d++) rail[h.at(q.i + d)] = 0; } }
+  /* Ayrılma ve katılma ağzı: kolun yola bakan kenarı (side) yolun asfalt kenarında biter; yolun içinde kalan kısım çizilmez, aradaki üçgen asfaltla dolar. reach: eksenden yola doğru uzanma (m) */
+  for (const R of decks) { R.reach = new Float32Array(R.N).fill(W - .2); R.side = -1; for (let i = 0; i < R.N; i++) { if (R.rise[i] > .12) continue; const h = R.hosts[i < R.N / 2 ? 0 : 1], q = h.query(R.px[i], R.pz[i], -1, {}); if (q.over) continue; const e = abs(q.lat) - h.paved[q.i]; if (e > W + 2.6) continue;
+      R.side = Math.sign((h.px[q.i] - R.px[i]) * -R.tz[i] + (h.pz[q.i] - R.pz[i]) * R.tx[i]) || R.side; R.reach[i] = max(.2 - W, e + .25);
+      /* yolun o kenarında banket çakılı yoktur, kenar çizgisi kesiklidir */
+      if (e < W + 1.5) { h.merge ||= [new Uint8Array(h.N), new Uint8Array(h.N)]; const m = h.merge[q.lat > 0 ? 1 : 0]; for (let d = -2; d <= 2; d++) m[h.at(q.i + d)] = 1; } } }
+}
+const dq = {};
+/** (x, z) bir serbest tabliyenin (pad payıyla) üstünde ya da altında mı? Direk, ağaç ve bina koymayanlar sorar. */
+export const nearDeck = (x, z, pad = 0) => decks.some(R => R.gap(x, z) <= R.hw + 7 + pad && (R.query(x, z, -1, dq), !dq.over && abs(dq.lat) < (R.reach && dq.lat * R.side > 0 ? max(R.hw, R.reach[dq.i]) : R.hw) + pad));
+const hits = [];
+/** Yüksekliği y olan aracın bastığı serbest tabliye: erişebildiği en üstteki. */
+function deckAt(x, z, y) { let best = null; decks.forEach((R, n) => { if (R.gap(x, z) > R.hw + 7) return; const q = R.query(x, z, -1, hits[n] ||= {}); const g = q.lat * R.side > 0 ? max(R.hw, R.reach[q.i]) : R.hw; if (q.over || y <= q.y - 1.6 || abs(q.lat) > g) return; if (!best || q.y > best.y) best = q; }); return best; }
 /** (x, z) bir viyadüğün ayak izindeyse bulvar sorgusu (y: tabliyenin yüksekliği), değilse null. */
 export function viaductAt(x, z) {
   for (const v of viaducts) { if ((x - v.x) ** 2 + (z - v.z) ** 2 > (v.half + 8) ** 2) continue; batiyol.query(x, z, v.i, vq); if (abs(vq.lat) > v.width || abs(vq.s - v.s) >= v.half) continue; vq.y += viaductRise(v, vq.s); return vq; }
@@ -171,6 +215,7 @@ function gather(x, z, road, i) {
 /** Ana yolun asfaltı önceliklidir; dışına çıktıkça tali yolun düzlemi devralır. */
 function joinY(own) { let sum = 0, w = 0, rest = 1; for (const q of list) { const l = abs(q.lat), k = (q.over > 0 ? smooth(6, 0, q.over) : 1) * smooth(min(q.edge, q.off) + 10, min(q.edge, q.off), l); sum += rest * k * q.y; w += rest * k; rest *= 1 - k; } return w > 1e-4 ? sum / w : own; }
 for (const r of roads) r.join = (x, z, i) => { const me = gather(x, z, r, i); return joinY(me.y); };
+{ let n = BASE.at(-1) + roads.at(-1).N; for (const R of decks) { R.base = n; n += R.N; } }
 
 /** Bordür çizgisinin orta çizgiden uzaklığı: sokakta asfaltın kenarı, yerleşimdeki ana yolda kenar şeridinin dışı. */
 const curbLine = q => q.road.curb || !q.road.walks?.[q.i] ? q.road.hw : q.off;
@@ -178,7 +223,9 @@ export const net = {
   /** Dünya (x,z) → içinde bulunulan yol. hint: önceki out.h (yoksa −1). Ek alanlar: road, h, over, edge (asfalt sınırı). */
   query(x, z, hint, out = {}, y = Infinity) {
     let road = track, i = -1;
-    if (hint >= 0) { road = roadOf(hint); i = hint - road.base; }
+    const free = hint >= 0 && decks.length && hint >= decks[0].base ? decks.findLast(R => hint >= R.base) : null;
+    if (free) { const j = min(hint - free.base, free.N - 1); road = free.hosts[j < free.N / 2 ? 0 : 1]; i = road.query(free.px[j], free.pz[j], -1, pool[road.id]).i; }   // tabliyeden gelen ipucu: altındaki yola çevrilir
+    else if (hint >= 0) { road = roadOf(hint); i = hint - road.base; }
     else { let best = 1e9; for (const r of roads) { if (r.gap(x, z) >= best) continue; const q = r.query(x, z, -1, pool[r.id]), d = Math.hypot(x - r.px[q.i], z - r.pz[q.i]); if (d < best) { best = d; road = r; i = q.i; } }
     }
     let own = gather(x, z, road, i);
@@ -189,11 +236,13 @@ export const net = {
     out.lift = 0;                                                          // y'nin kaldırımdan gelen payı: araç bunu süspansiyonla yumuşatır
     if (kerbed && !out.over) { const e = abs(out.lat) - curbLine(out); if (e > -.05) { let k = smooth(-.05, .12, e); for (const q of list) if (q.road !== out.road && !q.over) k *= smooth(-.05, .12, abs(q.lat) - curbLine(q)); k *= smooth(-.05, .12, cornerDepth(x, z)); out.lift = curbAt(x, z) * k; out.y += out.lift; out.kerbed = k > .5 && abs(out.lat) < out.off + (out.road.curb ? .45 : 3.45) ? 1 : 0; } }
     out.h = out.road.base + out.i; out.tunnel = out.road.tunnel?.[out.i] || 0; out.via = 0;
-    if (y < Infinity) { const d = viaductAt(x, z); if (d && y > d.y - 1.6) Object.assign(out, d, { off: 99, edge: 99, road: batiyol, h: batiyol.base + d.i, kerbed: 0, lift: 0, tunnel: 0, over: 0, via: 1 }); }
+    if (y < Infinity) { const d = viaductAt(x, z); if (d && y > d.y - 1.6) Object.assign(out, d, { off: 99, edge: 99, road: batiyol, h: batiyol.base + d.i, kerbed: 0, lift: 0, tunnel: 0, over: 0, via: 1 });
+      const f = deckAt(x, z, y); if (f && f.y > out.y - 1 && !(f.road.rise[f.i] < .3 && !out.over && abs(out.lat) < out.road.paved[out.i] - .2)) /* ayrılma ağzında yolun kendi asfaltı yoldur */ Object.assign(out, f, { off: 99, edge: 99, h: f.road.base + f.i, kerbed: 0, lift: 0, tunnel: 0, over: 0, via: 1 }); }
+    else if (free) { const j = min(hint - free.base, free.N - 1), f = free.query(x, z, j, {}); if (!f.over && abs(f.lat) <= free.hw + 1) Object.assign(out, f, { off: 99, edge: 99, h: free.base + f.i, kerbed: 0, lift: 0, tunnel: 0, over: 0, via: 1 }); }   // araç tabliyeye konurken
     return out;
   },
   /** Nokta, except dışındaki bir yolun koridoruna (bariyer + pad) giriyor mu? */
-  taken(x, z, except, i, pad = 0) { const n = except.near[i]; if (!n) return false; for (const [b, j] of n) { const q = b.query(x, z, j, pool[b.id]); if (depth(q) < pad) return true; } return false; },
+  taken(x, z, except, i, pad = 0) { const n = except.near?.[i]; if (!n) return false; for (const [b, j] of n) { const q = b.query(x, z, j, pool[b.id]); if (depth(q) < pad) return true; } return false; },
   /** Komşu yolun asfaltının içine ne kadar girilmiş (m, dışarıdaysa negatif)? */
-  inside(x, z, except, i, first = false) { const n = except.near[i]; let best = -99; if (n) for (const [b, j] of n) { if (first && b.id > except.id) continue; const q = b.query(x, z, j, pool[b.id]); if (!q.over) best = max(best, b.paved[q.i] + (q.lat > 0 ? b.padR : b.padL)[q.i] - abs(q.lat)); } return best; },
+  inside(x, z, except, i, first = false) { const n = except.near?.[i]; let best = -99; if (n) for (const [b, j] of n) { if (first && b.id > except.id) continue; const q = b.query(x, z, j, pool[b.id]); if (!q.over) best = max(best, b.paved[q.i] + (q.lat > 0 ? b.padR : b.padL)[q.i] - abs(q.lat)); } return best; },
 };

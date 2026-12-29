@@ -2,7 +2,7 @@
    yakında 8 m, ortada 16 m aralıklı karolar; uzakta 64 m aralıklı, birkaç karoyu tek çağrıda çizen öbekler. */
 import * as THREE from 'three';
 import { PI, abs, min, max, hypot, floor, clamp, lerp, smooth, fbm } from './utils.js';
-import { net, roads, crossings, tunnels } from './network.js';
+import { net, roads, crossings, tunnels, decks as ramps } from './network.js';
 import { T_CELL, T_NX, T_NZ, X0, Z0, X1, Z1, gridAt, natural, forest, town, inTown } from './land.js';
 import { TOWNS } from './plan.js';
 import { view } from './chunks.js';
@@ -44,6 +44,8 @@ export function fillHeights() {
     /* Yerleşimde zemin asfaltın hemen altında düzdür: sokaklar hendek açmaz, yamaç kesmez */
     if (town[k]) { const H = TOWNS[town[k] - 1].h, d = lvlD[k]; h = (d < 24 ? lerp(lvl[k], H, smooth(4, 24, d)) : H) - .14; }
     heights[k] = h; }
+  /* Serbest tabliyeler (katlı kavşak): zemin tabliyenin içine girmez, altında ağaç bitmez */
+  for (const r of ramps) for (let s = 0; s < r.N; s += 2) around(r.px[s], r.pz[s], r.hw + 28, T_CELL, T_NX, (i, j, dx, dz) => { const d = Math.hypot(dx, dz) - r.hw, k = j * N1 + i; if (d < roadDist[k]) roadDist[k] = d; const top = r.py[s] - 1.1 + max(0, d - 10) * .5; if (heights[k] > top) heights[k] = top; });
   coverTunnels();
   for (let j = 1; j < T_NZ; j++) for (let i = 1; i < T_NX; i++) { const k = j * N1 + i, h = heights[k]; if (h < 3.4 || town[k]) continue;
     woods[k] = forest(X0 + i * T_CELL, Z0 + j * T_CELL, h, hypot(heights[k + 1] - heights[k - 1], heights[k + N1] - heights[k - N1]) / (2 * T_CELL)); }

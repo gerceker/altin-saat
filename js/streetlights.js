@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PI, abs, hypot, lerp, max, min, mod, rng, smooth } from './utils.js';
 import { track, START_S, checkpoints } from './track.js';
-import { net, roads, viewpoints, bays } from './network.js';
+import { net, roads, viewpoints, bays, nearDeck as nearRamp } from './network.js';
 import { cornerDepth } from './corners.js';
 import { FLATS, SCALE, WX, WZ, TOWNS as PLAN } from './plan.js';
 import { nearDeck } from './bridges.js';
@@ -31,7 +31,7 @@ const CONE = /* glsl */`float lampCone(vec3 toP){ float d = length(toP); return 
 /** @param busy [{ T, i, sd }] yol kenarında dolu yerler (levha, bayrak); @param extra direksiz lambalar (kanopi, küre lamba): { x, y, z, power, white, reach, floor(x, z): zemin yüksekliği } */
 export function buildStreetLights(busy, extra = []) {
   const r = rng(58), list = [], q = {}, taken = [...busy, ...checkpoints.flatMap(s => [1, -1].map(sd => ({ T: track, i: track.idx(s), sd })))], put = (T, s, sd) => { let at = s, ok = false;
-    for (const d of [0, 6, -6, 10, -10]) { at = s + d; const i = T.idx(at), p = T.world(i, sd * poleAt(T, i, sd), 0, {}); if (at < 4 || at > T.length - 4 || T.boulevard?.[i] /* bulvarın direkleri refüjdedir */ || T.cross && T.cross[i] < 13 || cornerDepth(p.x, p.z) > -.4 && cornerDepth(p.x, p.z) < 1e3 || !T.closed && T.style !== 'city' && (sd > 0 ? T.padR : T.padL)[i] > 5 && !T.rail[sd > 0 ? 1 : 0][i]) continue; if ((T !== track || abs(at - START_S) > 9) && !(T.style === 'city' && net.taken(p.x, p.z, T, i, -2.4)) && !(T.style !== 'city' && T.near[i] && net.taken(p.x, p.z, T, i, 1.2)) && !nearDeck(T, i, 1) && !(abs(T.query(p.x, p.z, -1, q).lat) < T.hw && !q.over) /* yol kendi üstüne kıvrılıyorsa direk öbür kolun asfaltında kalmasın */ && !taken.some(b => b.T === T && b.sd === sd && min(mod(b.i - i, T.N), mod(i - b.i, T.N)) * T.ds < 4.5)) { ok = true; break; } }
+    for (const d of [0, 6, -6, 10, -10]) { at = s + d; const i = T.idx(at), p = T.world(i, sd * poleAt(T, i, sd), 0, {}); if (at < 4 || at > T.length - 4 || nearRamp(p.x, p.z, .8) /* katlı kavşağın altında ve üstünde direk yok */ || T.boulevard?.[i] /* bulvarın direkleri refüjdedir */ || T.cross && T.cross[i] < 13 || cornerDepth(p.x, p.z) > -.4 && cornerDepth(p.x, p.z) < 1e3 || !T.closed && T.style !== 'city' && (sd > 0 ? T.padR : T.padL)[i] > 5 && !T.rail[sd > 0 ? 1 : 0][i]) continue; if ((T !== track || abs(at - START_S) > 9) && !(T.style === 'city' && net.taken(p.x, p.z, T, i, -2.4)) && !(T.style !== 'city' && T.near[i] && net.taken(p.x, p.z, T, i, 1.2)) && !nearDeck(T, i, 1) && !(abs(T.query(p.x, p.z, -1, q).lat) < T.hw && !q.over) /* yol kendi üstüne kıvrılıyorsa direk öbür kolun asfaltında kalmasın */ && !taken.some(b => b.T === T && b.sd === sd && min(mod(b.i - i, T.N), mod(i - b.i, T.N)) * T.ds < 4.5)) { ok = true; break; } }
     if (!ok) return;
     const i = T.idx(at), off = (sd > 0 ? T.offR : T.offL)[i], pad = (sd > 0 ? T.padR : T.padL)[i], p = T.world(i, sd * poleAt(T, i, sd), 0, {}); T.query(p.x, p.z, i, q); const y = T.curb ? q.y + T.curb : max(visibleGround(p.x, p.z, q), q.y - .4), a = T.yaw[i] + (sd > 0 ? 0 : PI);
     const lens = new THREE.Vector3(p.x + Math.cos(a) * HEAD.x, y + HEAD.y, p.z - Math.sin(a) * HEAD.x), aim = T.world(i, sd * max(off - 7.6 - pad * .4, 0), 0, {}); list.push({ x: p.x, y, z: p.z, r: a, s: 1, T, i, sd, lens, aim: new THREE.Vector3(aim.x, aim.y, aim.z), t: r() * .62 }); };

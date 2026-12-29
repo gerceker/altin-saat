@@ -2,7 +2,7 @@
    Sürükleyerek kaydırılır, tekerlek ya da +/− ile yakınlaşır. Bir noktaya tıklanınca en yakın yola ışınlanılır ya da hedef işaretlenir. */
 import { $, PI, abs, min, max, hypot, floor, clamp, lerp, smooth, damp } from './utils.js';
 import { track, checkpoints, START_S } from './track.js';
-import { net, roads, NAMED, crossings, tunnels, viewpoints, bays, junctions, mouths } from './network.js';
+import { net, roads, NAMED, crossings, tunnels, viewpoints, bays, junctions, mouths, decks } from './network.js';
 import { PLACE_NAMES, WX, WZ } from './plan.js';
 import { KINDS, badge } from './icons.js';
 import { ROUTES, getRoute } from './routes.js';
@@ -55,7 +55,7 @@ export const pathOf = T => { const p = new Path2D(); for (let i = 0; i < T.N; i 
 
 /** @param on { teleport(road, s), target(point|null), close(), walker(), race() } — walker: yaya modunda yaya, yoksa null; race: { route, locked, rivals, next } */
 export function createMap(car, on) {
-  const root = $('atlas'), cv = $('atlasView'), g = cv.getContext('2d'), pop = $('atlasPick'), paths = roads.map(pathOf); let base = null, thin, bold, shown = null, picked = null, target = null, raf = 0, W = 1, H = 1, R = 1;
+  const root = $('atlas'), cv = $('atlasView'), g = cv.getContext('2d'), pop = $('atlasPick'), paths = roads.map(pathOf), ramps = decks.map(pathOf); let base = null, thin, bold, shown = null, picked = null, target = null, raf = 0, W = 1, H = 1, R = 1;
   const who = () => on.walker() || car, view = { x: 0, z: 0, k: .4 }, goal = { ...view }, bounds = { x0: -4200, x1: 4200, z0: -4200, z1: 4200 };
   const fit = () => min(W / 8600, (H - bar()) / 8600), home = () => { goal.k = fit(); goal.x = 0; goal.z = bar() / 2 / goal.k; }, toX = x => (x - view.x) * view.k + W / 2, toY = z => (z - view.z) * view.k + H / 2, bar = () => { const e = $('atlasBar').getBoundingClientRect(); return e.height; };
   const limit = () => { goal.k = clamp(goal.k, fit() * .8, 5); goal.x = clamp(goal.x, bounds.x0, bounds.x1); goal.z = clamp(goal.z, bounds.z0, bounds.z1); };
@@ -73,6 +73,7 @@ export function createMap(car, on) {
     const span = TILE * T_CELL, lines = l => { for (const c of l) if (c.x < view.x + W / 2 / k && c.x + span > view.x - W / 2 / k && c.z < view.z + H / 2 / k && c.z + span > view.z - H / 2 / k) g.stroke(c.p); }; g.lineCap = 'butt'; g.lineJoin = 'bevel'; if (k > .5) { g.strokeStyle = `rgba(74,58,34,${smooth(.5, 1.1, k) * .32})`; g.lineWidth = .8 / k; lines(thin); } g.strokeStyle = `rgba(74,58,34,${lerp(.22, .5, smooth(.25, .7, k))})`; g.lineWidth = 1.1 / k; lines(bold); g.lineCap = g.lineJoin = 'round';
     for (const b of bays) { const T = b.road, n = Math.round(b.len / 2 / T.ds); g.fillStyle = '#a9a294'; g.beginPath(); for (let i = -n; i <= n; i++) { const j = T.at(b.i + i); g.lineTo(T.px[j], T.pz[j]); } for (let i = n; i >= -n; i--) { const j = T.at(b.i + i), l = b.side * (T.hw + b.depth); g.lineTo(T.px[j] - T.tz[j] * l, T.pz[j] + T.tx[j] * l); } g.fill(); }
     const w = T => max(T.hw * 2, (T.id ? T.style === 'highway' ? 6 : T.style === 'city' ? 2.2 : 3.6 : 5) / k); for (const T of roads.slice().reverse()) { g.lineWidth = w(T) + 3.4 / k; g.strokeStyle = '#3b3227'; g.stroke(paths[T.id]); } for (const T of roads.slice().reverse()) { g.lineWidth = w(T); g.strokeStyle = colorOf(T); g.stroke(paths[T.id]); if (T.style === 'highway') { g.strokeStyle = '#3b3227'; g.lineWidth = max(1, 1.2 / k); g.stroke(paths[T.id]); } }
+    for (const p of ramps) { g.lineCap = 'butt'; g.lineWidth = max(8.8, 3.6 / k) + 3.4 / k; g.strokeStyle = '#3b3227'; g.stroke(p); g.lineWidth = max(8.8, 3.6 / k); g.strokeStyle = colorOf({ id: 1, style: 'highway' }); g.stroke(p); }   /* katlı kavşağın kolları yolların üstündedir */
     for (const c of crossings) { const T = c.road, a = c.i0, b = c.i1, h = w(T) / 2 + 3.2 / k; g.lineCap = 'butt'; if (c.type === 1) { g.strokeStyle = '#20242c'; g.lineWidth = 2.2 / k; for (const sd of [-1, 1]) { g.beginPath(); for (let i = a; i <= b; i += 2) g.lineTo(T.px[i] - T.tz[i] * sd * h, T.pz[i] + T.tx[i] * sd * h); g.stroke(); } } else { g.strokeStyle = '#4f9cc4'; g.lineWidth = w(T); g.setLineDash([3 / k, 3 / k]); g.beginPath(); for (let i = a; i <= b; i++) g.lineTo(T.px[i], T.pz[i]); g.stroke(); g.setLineDash([]); } }
     for (const { road: T, i0, i1 } of tunnels) { g.beginPath(); for (let i = i0; i <= i1; i += 2) g.lineTo(T.px[i], T.pz[i]); g.lineCap = 'butt'; g.lineWidth = w(T) + 4 / k; g.strokeStyle = '#8b8470'; g.stroke(); g.setLineDash([9 / k, 7 / k]); g.lineWidth = w(T); g.strokeStyle = '#e9e2cf'; g.stroke(); g.setLineDash([]);   // tünel: kesikli
       for (const i of [i0, i1]) { const h = w(T) / 2 + 6 / k; g.beginPath(); g.moveTo(T.px[i] - T.tz[i] * h, T.pz[i] + T.tx[i] * h); g.lineTo(T.px[i] + T.tz[i] * h, T.pz[i] - T.tx[i] * h); g.lineWidth = 4 / k; g.strokeStyle = '#20242c'; g.stroke(); } }
