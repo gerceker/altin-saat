@@ -74,7 +74,7 @@ export function buildSidewalks() {
   /* Yuvarlatılan köşeler de asfalttır (yay boyunca taşıyla): bütün yolların kaldırımı oradan kesilir */
   for (const c of corners) { const { P, u, v, arc, inner } = c, shift = (p, d, k) => [p[0] - d[0] * k, p[1] - d[1] * k], tip = shift(shift(P, u, .8), v, .8), rim = [shift(arc[0], v, .05), ...inner, shift(arc.at(-1), u, .05)], y = c.road.py[c.i];
     for (let k = 0; k + 1 < rim.length; k++) { const a = rim[k], b = rim[k + 1], l = hypot(b[0] - a[0], b[1] - a[1]) || 1, d = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];   // komşu dilimler birbirine biner: arada bordür kırıntısı kalmaz
-      put([tip, shift(a, d, .08), shift(b, d, -.08)], { kind: 0, id: -1, y, y1: y }); } }
+      put([tip, shift(a, d, k + 2 < rim.length ? .08 : 0), shift(b, d, k ? -.08 : 0)], { kind: 0, id: -1, y, y1: y }); } }   /* yayın iki ucunda kesici bordürün arkasına taşmaz: köşede çentik kalıyordu */
   /** Çokgenin çevresindeki kesicilerden, koşula uyanlar (başka kottaki köprü ayakları sayılmaz). */
   let stamp = 0;
   const near = (P, y, test) => { const [x0, x1, z0, z1] = bounds(P), out = []; stamp++;

@@ -142,7 +142,7 @@ export const decks = [];
     const a = under(hosts[0], i0).y, b = under(hosts[1], i1).y, base = Float32Array.from({ length: R.N }, (_, i) => i < i0 ? under(hosts[0], i).y + .04 : i > i1 ? under(hosts[1], i).y + .04 : lerp(a, b, (i - i0) / (i1 - i0)) + .04);
     R.blur(base, 70, true); R.rise = new Float32Array(R.N);
     /* ağız bölümünde taban yumuşatılmaz: yolun yüzeyine ve yatıklığına birebir oturur */
-    for (let i = 0; i < R.N; i++) { const s = i * R.ds, e = min(s, R.length - s), h = hosts[s < R.length / 2 ? 0 : 1], u = under(h, i), k = smooth(L0 + 24, L0 + 170, e); R.rise[i] = level * smoothly((e - L0) / climb); R.py[i] = lerp(u.y + .07, base[i], k) + R.rise[i];
+    for (let i = 0; i < R.N; i++) { const s = i * R.ds, e = min(s, R.length - s), h = hosts[s < R.length / 2 ? 0 : 1], u = under(h, i), k = smooth(L0 + 24, L0 + 170, e); R.rise[i] = level * smoothly((e - L0) / climb); R.py[i] = lerp(u.y + .006, base[i], k) + R.rise[i];   /* yolla aynı kot: fark tekerde basamak olur (görüntüde üstte kalması roadside.js'te) */
       R.bank[i] = h.bank[u.q.i] * Math.sign(h.tx[u.q.i] * R.tx[i] + h.tz[u.q.i] * R.tz[i]) * (1 - smooth(L0, L0 + 60, e)); }
     R.offL.fill(W); R.offR.fill(W); R.paved.fill(W); R.kerb.fill(false); R.median.fill(0); R.rail[0].fill(0); R.rail[1].fill(0); R.walks = R.flat = null;
     R.id = 100 + n; R.hosts = hosts; R.free = true;

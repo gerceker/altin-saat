@@ -38,7 +38,7 @@ export class Walker {
   }
 
   /** Ayağın altındaki yüzey: ses ve yürüme hızı buna bakar. */
-  feel() { const q = this.q, over = q.over > 0 ? 99 : abs(q.lat) - q.edge; let s = q.deck ? 'bridge' : over < .2 ? 'asphalt' : over < 1.6 ? 'gravel' : 'grass'; this.surf = s; }
+  feel() { const q = this.q, over = q.over > 0 ? 99 : abs(q.lat) - Math.max(q.edge, q.asfalt || 0); let s = q.deck ? 'bridge' : over < .2 ? 'asphalt' : over < 1.6 ? 'gravel' : 'grass'; this.surf = s; }
 
   /** Küçük bir adım: geçilemiyorsa tek eksende kayar, sonra engellerden dışarı itilir. */
   move(dx, dz, car) {

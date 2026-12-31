@@ -67,6 +67,8 @@ export function makeRoad(o) {
       out.y = lerp(py[j], py[k], f) + lerp(bank[j], bank[k], f) * lat;
       out.off = R ? lerp(offR[j], offR[k], f) : lerp(offL[j], offL[k], f);
       const pad = R ? road.padR : road.padL; out.edge = road.span[i] === 1 ? 99 : road.curb ? out.off + .3 : hw + lerp(pad[j], pad[k], f);   // köprüde kaldırım da betondur
+      /* çizilen asfaltın kenarı: yol genişlediyse paved, kaldırımlı ana yolda bordür. Yalnız zemin için; yol seçimi ve yükseklik edge ile kalır */
+      const asfalt = lerp(road.paved[j], road.paved[k], f) + lerp(pad[j], pad[k], f); out.asfalt = road.walks?.[i] && !road.village ? max(asfalt, out.off) : asfalt;
       out.kerb = kerb[i]; out.road = road; out.water = road.span[i] === 2 ? road.waterY : 0;
       return out;
     },

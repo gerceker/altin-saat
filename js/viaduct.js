@@ -21,7 +21,7 @@ export function buildViaducts(C, extraLamps) {
   /* yatık yüz: köşe sırası ne olursa olsun yukarı bakar */
   const lay = (key, p, c) => quad(key, (p[1][2] - p[0][2]) * (p[2][0] - p[0][0]) - (p[1][0] - p[0][0]) * (p[2][2] - p[0][2]) < 0 ? [p[3], p[2], p[1], p[0]] : p, c);
   const box = (key, s, lat, y, w, h, d, c) => { const p = at(s, lat, y); B.at(p[0], p[1], p[2], frame(s).yaw); B.box(key, 0, 0, 0, w, h, d, c); };
-  const block = (s, lat, halfW, len, y, h) => { const p = at(s, lat, 0); obstacle(p[0], p[2], halfW, len / 2, frame(s).yaw, y, h); };
+  const block = (s, lat, halfW, len, y, h) => { const p = at(s, lat, 0); return obstacle(p[0], p[2], halfW, len / 2, frame(s).yaw, y, h); };
   /* yol boyunca giden yüzler: alt ve üst (o: yanlamasına, h: yükseklik) iki noktanın arasını (s0 → s1) kaplar; dış yüz a → b'nin sağında */
   const strip = (key, s0, s1, a, b, y0, y1, c) => quad(key, [at(s0, a[0], y0 + a[1]), at(s1, a[0], y1 + a[1]), at(s1, b[0], y1 + b[1]), at(s0, b[0], y0 + b[1])], c);
   const flat = (key, s0, s1, l0, l1, y0, y1, c) => strip(key, s0, s1, [l1, 0], [l0, 0], y0, y1, c);                                   // üste bakar (l0 < l1)
@@ -38,9 +38,11 @@ export function buildViaducts(C, extraLamps) {
         for (const o of [-5.2, -1.8, 1.8, 5.2]) { for (const e of [-.25, .25]) { const q = [at(s0, o + e, ya - THICK - .45), at(s1, o + e, yb - THICK - .45), at(s1, o + e, yb - THICK), at(s0, o + e, ya - THICK)]; quad('solid', e > 0 ? q : [q[1], q[0], q[3], q[2]], UNDER); }
           flat('solid', s0, s1, o + .25, o - .25, ya - THICK - .45, yb - THICK - .45, UNDER); } }
       /* jersey bariyer: geniş ayaklı, eğik iç yüz */
-      if (min(rise(a), rise(b)) > .25) for (const sd of [-1, 1]) { const c = sd * (W - .22), prof = [[.23, 0], [.23, .9], [-.08, .9], [-.13, .36], [-.27, .12], [-.27, 0]];
-        for (let k = 0; k < prof.length - 1; k++) { const [o0, h0] = prof[k], [o1, h1] = prof[k + 1], q = [at(s0, c + sd * o0, ya + h0), at(s1, c + sd * o0, yb + h0), at(s1, c + sd * o1, yb + h1), at(s0, c + sd * o1, ya + h1)]; quad('solid', sd > 0 ? q : [q[1], q[0], q[3], q[2]], k === 1 ? STONE : CONC); }
-        if (abs(a) > v.half - 14) continue; }
+      /* ayağa kadar iner, ucu yerden alçak bir burunla yükselir: bariyersiz yan basamak kalmaz */
+      const burun = r => .3 + .7 * min(1, max(0, r - .03) / .45), acik = max(rise(a), rise(b)) > .03, ka = acik ? burun(rise(a)) : 0, kb = acik ? burun(rise(b)) : 0, uc = min(ka, kb) < 1, boya = (((a + v.half) / 2) | 0) & 1 ? BLACK : YELLOW;   /* uç sarı-siyah: şerit çizgisiyle karışmasın */
+      if (max(ka, kb) > 0) for (const sd of [-1, 1]) { const c = sd * (W - .22), prof = [[.23, 0], [.23, .9], [-.08, .9], [-.13, .36], [-.27, .12], [-.27, 0]];
+        for (let k = 0; k < prof.length - 1; k++) { const [o0, h0] = prof[k], [o1, h1] = prof[k + 1], q = [at(s0, c + sd * o0, ya + h0 * ka), at(s1, c + sd * o0, yb + h0 * kb), at(s1, c + sd * o1, yb + h1 * kb), at(s0, c + sd * o1, ya + h1 * ka)]; quad('solid', sd > 0 ? q : [q[1], q[0], q[3], q[2]], uc ? (k === 1 ? YELLOW : boya) : k === 1 ? STONE : CONC); }
+        if (abs(a) > v.half - 14 && min(rise(a), rise(b)) > .25) continue; }
       /* şerit çizgileri: iki yanda kesintisiz, ortada kesikli */
       if (min(rise(a), rise(b)) > .03) { for (const o of [.85 - W, W - .85]) flat('paint', s0, s1, o - .07, o + .07, ya + .045, yb + .045, PAINT); for (const o of [-.17, .17]) flat('paint', s0, s1, o - .06, o + .06, ya + .045, yb + .045, YELLOW); if ((((a + v.half) / 2) | 0) % 3 === 0) for (const o of [-3.5, 3.5]) flat('paint', s0, s1, o - .07, o + .07, ya + .045, yb + .045, PAINT); } }
     /* dolgu duvarın açık ağzı ve panel derzleri */
@@ -51,9 +53,9 @@ export function buildViaducts(C, extraLamps) {
     for (let d = -v.half; d <= v.half; d += 22) if (rise(d) > .02) flat('paint', v.s + d - .11, v.s + d + .11, -W + .45, W - .45, deck(d - .11) + .05, deck(d + .11) + .05, DARK);
     for (const d of [-v.half + 3, v.half - 3]) flat('paint', v.s + d - .11, v.s + d + .11, -W + .45, W - .45, deck(d - .11) + .05, deck(d + .11) + .05, DARK);
     /* bariyer ve duvar çarpışmaları */
-    for (let d = -v.half + 6; d < v.half - 6; d += 4) { const m = d + 2; if (min(rise(m - 4.1), rise(m + 4.1)) < .25) continue;   /* görünen bariyerin ötesinde görünmez duvar kalmasın */
+    for (let d = -v.half + 2; d < v.half - 2; d += 4) { const m = d + 2; if (min(rise(m - 2.05), rise(m + 2.05)) < .06) continue;   /* görünen bariyerin ötesinde görünmez duvar kalmasın */
       const y = deck(m), solid = abs(m) > wall, y0 = solid ? road(m) - .5 : y - .6;
-      for (const sd of [-1, 1]) block(v.s + m, sd * (W - .2), .25, 4.1, y0, y + 1 - y0); }
+      for (const sd of [-1, 1]) block(v.s + m, sd * (W - .2), .25, 4.1, y0, y + 1 - y0).yan = true; }
     /* ayak grupları: ada ortasında ve 22 m arayla; başlık kirişi, dipte sarı-siyah uyarı bandı */
     for (const d of [0, -26, 26, -48, 48, -70, 70]) { const s = v.s + d, g = road(d), top = deck(d) - THICK - .45, base = d ? g : g + .28;
       box('solid', s, 0, top - .36, W * 2 - .9, .72, 1.15, CONC);
@@ -155,7 +157,7 @@ function buildDecks({ B }, extraLamps) {
       const q0 = at(i, D.side * (W - .22), D.py[i]), p = [q0[0] - D.tx[i] * .7 * step, q0[1], q0[2] - D.tz[i] * .7 * step];
       for (let k = 0; k < 5; k++) { B.at(p[0], p[1], p[2], D.yaw[i]); B.box('solid', 0, .1 + k * .2, 0, .72, .2, 1.6, k & 1 ? BLACK : YELLOW); } obstacle(p[0], p[2], .36, .8, D.yaw[i], p[1] - .5, 1.6); }
     /* bariyer çarpışmaları */
-    for (let i = 1; i + 2 < N; i += 2) [-1, 1].forEach((sd, n) => { if (!open[n][i - 1] || !open[n][i + 1]) return; const p = at(i, sd * (W - .2), 0), y0 = D.rise[i] <= WALL ? min(D.py[i] - D.rise[i], landAt(p[0], p[2])) - 1.5 : D.py[i] - .6; obstacle(p[0], p[2], .25, D.ds + .05, D.yaw[i], y0, D.py[i] + 1 - y0); });   /* dolgu duvarın dibinden de geçilmez */
+    for (let i = 1; i + 2 < N; i += 2) [-1, 1].forEach((sd, n) => { if (!open[n][i - 1] || !open[n][i + 1]) return; const p = at(i, sd * (W - .2), 0), y0 = D.rise[i] <= WALL ? min(D.py[i] - D.rise[i], landAt(p[0], p[2])) - 1.5 : D.py[i] - .6; obstacle(p[0], p[2], .25, D.ds + .05, D.yaw[i], y0, D.py[i] + 1 - y0).yan = true; });   /* dolgu duvarın dibinden de geçilmez */
     /* duvarın bittiği yerde alın yüzü */
     for (let i = 1; i < N; i++) if ((D.rise[i] <= WALL) !== (D.rise[i - 1] <= WALL)) { const y = D.py[i], b = min(y - D.rise[i], landAt(D.px[i], D.pz[i])) - .6, p = [at(i, -W, b), at(i, W, b), at(i, W, y - THICK), at(i, -W, y - THICK)]; quad('solid', p, CONC); quad('solid', [p[1], p[0], p[3], p[2]], CONC); }
     /* ayaklar: ~26 m arayla; asfalta ya da alttaki kola denk gelirse biraz kaydırılır */

@@ -101,8 +101,10 @@ export function buildRoadside({ roadTex, asphalt, gravel, waveNrm }, groundMat) 
     /* Viyadük tabliyesi de aynı asfalttır: yağmurda aynı ıslaklık ve yansıma. Çizgileri viaduct.js çizer. */
     for (const v of viaducts) { const T = boulevard.road, from = Math.ceil((v.s - v.half) / T.ds), to = Math.floor((v.s + v.half) / T.ds);
       meshes.push(...lay(T, ribbon(T, 9, (i, j) => { const lat = lerp(-v.width + .2, v.width - .2, j / 8), t = i * T.ds, c = .74 + .52 * fbm(t * .021, lat * .12, 3); return [lat, viaductRise(v, t) + .025, lat / 13 + .5, undefined, [c, c, c], 3, [0, 99], [1, 9]]; }, { color: true, vTile: 48, from, to, extra: [['aEdge', 1], ['aDeck', 2], ['aKind', 2]] }), 9, mat, { cast: true })); }
-    for (const D of decks) meshes.push(...lay(D, ribbon(D, 7, (i, j) => { const r = D.reach[i], w = D.hw - .2, lat = lerp(D.side > 0 ? -w : -r, D.side > 0 ? r : w, j / 6), c = .74 + .52 * fbm(i * D.ds * .021, lat * .12, 3); return [lat, .02, lat / 13 + .5, undefined, [c, c, c], 3, [0, 99], [1, 9]]; }, { color: true, vTile: 48, extra: [['aEdge', 1], ['aDeck', 2], ['aKind', 2]] }), 7, mat, { cast: true }));   /* katlı kavşağın kolları */
-    road = bindRoad(meshes, mat, keepDry(wetRoad(params, mat.onBeforeCompile, waveNrm))); }
+    const kol = []; for (const D of decks) kol.push(...lay(D, ribbon(D, 7, (i, j) => { const r = D.reach[i], w = D.hw - .2, lat = lerp(D.side > 0 ? -w : -r, D.side > 0 ? r : w, j / 6), c = .74 + .52 * fbm(i * D.ds * .021, lat * .12, 3); return [lat, .02, lat / 13 + .5, undefined, [c, c, c], 3, [0, 99], [1, 9]]; }, { color: true, vTile: 48, extra: [['aEdge', 1], ['aDeck', 2], ['aKind', 2]] }), 7, mat, { cast: true })); meshes.push(...kol);   /* katlı kavşağın kolları */
+    road = bindRoad(meshes, mat, keepDry(wetRoad(params, mat.onBeforeCompile, waveNrm)));
+    /* kol asfaltı otoyolla aynı kottadır: titreşmeden üstte kalsın diye yalnız derinlikte öne alınır */
+    for (const m of kol) { const on = m.onBeforeRender; m.onBeforeRender = (...a) => { on(...a); Object.assign(a[4], { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }); }; m.onAfterRender = (...a) => { a[4].polygonOffset = false; }; } }
   buildSidewalks();
   /* Banketler */
   { const c = new THREE.Color(), prof = [-.02, -.02, -.03, 0, 0, -.5, -3.5], out = [0, .7, 3, 9];   // asfalt altı, çakıl, toprak, bariyer dibi, dış şev

@@ -25,6 +25,8 @@ export function overlap(o, x, z, yaw, half, nose, tail) {
   /* Temas: aracın engele en çok giren köşesi ya da engelin araca en çok giren köşesi */
   const { nx, nz } = hit, a = [c * nx - s * nz, -s * nx - c * nz], ex = abs(a[0]) < .08 ? 0 : -sign(a[0]) * half, ef = abs(a[1]) < .08 ? 0 : -sign(a[1]) * L, b = [o.c * nx - o.s * nz, o.s * nx + o.c * nz], ox = abs(b[0]) < .08 ? 0 : sign(b[0]) * o.hx, oz = abs(b[1]) < .08 ? 0 : sign(b[1]) * o.hz;
   if (o.r < 1.2 && o.r < half) { hit.px = o.x; hit.pz = o.z; } else if (ex && ef) { hit.px = cx + c * ex - s * ef; hit.pz = cz - s * ex - c * ef; } else { const qx = o.x + o.c * ox + o.s * oz, qz = o.z - o.s * ox + o.c * oz, u = (qx - cx) * c - (qz - cz) * s, f = -(qx - cx) * s - (qz - cz) * c; hit.px = cx + c * Math.max(-half, Math.min(half, u)) - s * Math.max(-L, Math.min(L, f)); hit.pz = cz - s * Math.max(-half, Math.min(half, u)) - c * Math.max(-L, Math.min(L, f)); }
+  /* korkuluk (o.yan): ucuna sürtünce karşıdan çarpmış gibi durdurmaz, yana kaydırır */
+  if (o.yan) { const d = dx * o.c - dz * o.s, k = sign(d) || 1; best = Math.min(.05, half * abs(c * o.c + s * o.s) + L * abs(-s * o.c + c * o.s) + o.hx - abs(d)); hit.nx = o.c * k; hit.nz = -o.s * k; if (best <= 0) return null; }
   hit.pen = best; return hit; }
 
 /** Dairesel gövdeyi (yaya) engellerden dışarı iter. */

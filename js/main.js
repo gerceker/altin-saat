@@ -41,6 +41,7 @@ import { createPace, EASE } from './pace.js';
 import { splash } from './splash.js';
 import { music } from './music.js';
 import { logger } from './logger.js';
+import { hata } from './hata.js';
 import { createGamepad } from './gamepad.js';
 import { fetchSound, CLIPS } from './sounds.js';
 import { createReflections, DETAIL_LAYER } from './reflections.js';
@@ -319,9 +320,9 @@ function frame(now) {
   if (tick % 15 === 0) { const w = walking ? foot.me : car; audio.woods = woodsNear(w.x, w.z); audio.place = habitat(w.x, w.z, audio.woods); audio.day = 1 - smooth(.35, .8, weather.sky.dark); }
   updateTerrain(camera.position); updateTowns(camera.position); if (tick++ % 6 === 0) cullDistant(camera.position);
   still = calmScene() ? still + 1 : 0; renderer.shadowMap.autoUpdate = still < 3 || tick % 2 === 0; reflections.update(); post.render(dt, reducedMotion || !playing || walking ? 0 : smooth(28, 85, car.speed) * .06);
-  pace.tick(performance.now() - began); const fps = post.measure(raw, f => playing && !game.hold && clock > 4 ? pace.judge(f) : ''); if (fps) { game.fps = fps; hud.setFps(fps); } if (logger.on) logger.end(now, raw, began);
+  pace.tick(performance.now() - began); const fps = post.measure(raw, f => playing && !game.hold && clock > 4 ? pace.judge(f) : ''); if (fps) { game.fps = fps; hud.setFps(fps); } if (logger.on) logger.end(now, raw, began); hata.kare(now);
 }
 await progress('YAPAY ZEKA HAZIRLANIYOR...', .8, .97, 5000); camera.fov = 45; carView.sync(car, 1, 0, 0); prime(); await Promise.all([warmUp(), planRoutes()]); menu.prime(false); await atlas.prime(); rig.set(0, 'menu'); fitCar(CARS[settings.car]); apply(); panel.place(false); menu.ready(); splash.finish(); loadSounds(); syncPlay(); highlightGate();
 window.__game = { pace, post, env, view, reflections, setQuality, LEVELS, car, game, lap, track, checkpoints, camera, renderer, scene, carView, settings, store, rig, Car, CARS, setCar, MODES, autopilot, GameAudio, LapTimer, audio, weather, net, roads, crossings, viewpoints, updateTerrain, primeTerrain, primeScenery, stats, atlas, showMap, race, raceKit, rivalView, startRace, endRace, menu, launch, depart, splash, music, logger, pad, input, hud, raceHud, toMenu, foot, swap, getGroundHeight, townStats, primeTowns };   // konsoldan inceleme ve test için
-logger.init(window.__game); logger.onChange = on => { $('rec').textContent = on ? 'Kaydı bitir' : 'Kaydı başlat'; }; $('rec').addEventListener('click', () => { logger.toggle(); $('prefsClose').click(); });
+hata.init(window.__game); logger.init(window.__game); logger.onChange = on => { $('rec').textContent = on ? 'Kaydı bitir' : 'Kaydı başlat'; }; $('rec').addEventListener('click', () => { logger.toggle(); $('prefsClose').click(); });
 requestAnimationFrame(frame);

@@ -175,7 +175,7 @@ export class Car {
       // Zemin: 0 asfalt, 1 bordür, 2 çim/toprak arazi, 3 toprak köy yolu
       w.px = this.x + cs * w.x - sn * w.f; w.pz = this.z - sn * w.x - cs * w.f;
       net.query(w.px, w.pz, this.hint, w.q, this.y); w.py = w.q.y;
-      const over = abs(w.q.lat) - w.q.edge; w.water = over < 3 && w.q.water ? clamp(w.q.water - w.py, 0, .3) : 0;
+      const over = abs(w.q.lat) - max(w.q.edge, w.q.asfalt); w.water = over < 3 && w.q.water ? clamp(w.q.water - w.py, 0, .3) : 0;
       w.surf = w.q.road.village && abs(w.q.lat) < w.q.road.hw * 1.1 ? 3 : over < 0 ? 0 : over < .95 && w.q.kerb ? 1 : 2;
       /* toprak yolun gerçek tümsek ve çukurları: tekerleğin bastığı yükseklik değişir, gövde de onunla */
       const was = w.soil, soil = w.surf === 3 ? dirtHeight(w.px, w.pz, w.q.s, w.q.lat / w.q.road.hw, w.q.road.length) : 0; /* kaldırım basamağı: teker yarıçapı kadar yolda tırmanılır (yavaşta daha uzun sürer), gövde de yayla yükselir */
